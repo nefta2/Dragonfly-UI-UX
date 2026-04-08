@@ -1,0 +1,93 @@
+---
+import DesignSystemLayout from "../../layouts/DesignSystemLayout.astro";
+
+// Atoms
+import BadgeShowcase from "../../components/dev/atoms/BadgeShowcase.astro";
+import ButtonShowcase from "../../components/dev/atoms/ButtonShowcase.astro";
+import CheckboxShowcase from "../../components/dev/atoms/CheckboxShowcase.astro";
+import InputShowcase from "../../components/dev/atoms/InputShowcase.astro";
+import LabelShowcase from "../../components/dev/atoms/LabelShowcase.astro";
+import RadioGroupShowcase from "../../components/dev/atoms/RadioGroupShowcase.astro";
+import SeparatorShowcase from "../../components/dev/atoms/SeparatorShowcase.astro";
+import SkeletonShowcase from "../../components/dev/atoms/SkeletonShowcase.astro";
+import SwitchShowcase from "../../components/dev/atoms/SwitchShowcase.astro";
+import TextareaShowcase from "../../components/dev/atoms/TextareaShowcase.astro";
+import TooltipShowcase from "../../components/dev/atoms/TooltipShowcase.astro";
+
+// Molecules
+import AvatarShowcase from "../../components/dev/molecules/AvatarShowcase.astro";
+import CardShowcase from "../../components/dev/molecules/CardShowcase.astro";
+import FieldShowcase from "../../components/dev/molecules/FieldShowcase.astro";
+import SelectShowcase from "../../components/dev/molecules/SelectShowcase.astro";
+
+// Organisms
+import DialogShowcase from "../../components/dev/organisms/DialogShowcase.astro";
+import SheetShowcase from "../../components/dev/organisms/SheetShowcase.astro";
+import SonnerShowcase from "../../components/dev/organisms/SonnerShowcase.astro";
+
+// Shared
+import ShowcaseSection from "../../components/dev/ShowcaseSection.astro";
+import DesignSystemSidebar from "../../components/dev/DesignSystemSidebar";
+---
+
+<DesignSystemLayout title="Component Library · Design System" activeTab="components">
+  <DesignSystemSidebar slot="sidebar" client:load />
+
+  <!-- Page heading -->
+  <div class="mb-12">
+    <h1 class="text-2xl font-bold tracking-tight mb-2">Component Library</h1>
+    <p class="text-muted-foreground">
+      All shared UI components from <code class="text-xs bg-muted px-1.5 py-0.5 rounded font-mono">@workspace/ui</code>,
+      organised by atomic design principles.
+    </p>
+  </div>
+
+  <div class="flex flex-col gap-20">
+
+    <!-- ATOMS -->
+    <ShowcaseSection name="Atoms" description="Fundamental building blocks — the smallest indivisible UI elements.">
+      <div id="button" class="scroll-mt-28"><ButtonShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="badge" class="scroll-mt-28"><BadgeShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="checkbox" class="scroll-mt-28"><CheckboxShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="input" class="scroll-mt-28"><InputShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="label" class="scroll-mt-28"><LabelShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="radio-group" class="scroll-mt-28"><RadioGroupShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="separator" class="scroll-mt-28"><SeparatorShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="skeleton" class="scroll-mt-28"><SkeletonShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="switch" class="scroll-mt-28"><SwitchShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="textarea" class="scroll-mt-28"><TextareaShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="tooltip" class="scroll-mt-28"><TooltipShowcase /></div>
+    </ShowcaseSection>
+
+    <!-- MOLECULES -->
+    <ShowcaseSection name="Molecules" description="Combinations of atoms that form more complex, reusable UI patterns.">
+      <div id="avatar" class="scroll-mt-28"><AvatarShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="card" class="scroll-mt-28"><CardShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="field" class="scroll-mt-28"><FieldShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="select" class="scroll-mt-28"><SelectShowcase /></div>
+    </ShowcaseSection>
+
+    <!-- ORGANISMS -->
+    <ShowcaseSection name="Organisms" description="Complex, self-contained UI sections composed of molecules and atoms.">
+      <div id="dialog" class="scroll-mt-28"><DialogShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="sheet" class="scroll-mt-28"><SheetShowcase /></div>
+      <div class="shrink-0 bg-border h-px w-full" role="separator"></div>
+      <div id="sonner" class="scroll-mt-28"><SonnerShowcase /></div>
+    </ShowcaseSection>
+
+  </div>
+</DesignSystemLayout>

@@ -1,0 +1,24 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { AvatarSizesDemo, AvatarFallbackDemo, AvatarBadgeDemo, AvatarGroupDemo } from "./AvatarDemo";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Avatar</h3>
+
+  <ShowcaseRow label="Sizes">
+    <AvatarSizesDemo client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Fallback">
+    <AvatarFallbackDemo client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="With badge">
+    <AvatarBadgeDemo client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Group">
+    <AvatarGroupDemo client:load />
+  </ShowcaseRow>
+</div>

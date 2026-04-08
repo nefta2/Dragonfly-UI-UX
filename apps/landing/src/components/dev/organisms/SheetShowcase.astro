@@ -1,0 +1,12 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { SheetSidesDemo } from "./SheetDemo";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Sheet</h3>
+
+  <ShowcaseRow label="Sides">
+    <SheetSidesDemo client:load />
+  </ShowcaseRow>
+</div>

@@ -1,0 +1,77 @@
+---
+import "../styles/global.css"
+import { Button } from "@workspace/ui/components/button"
+import { ArrowRight } from "@lucide/astro"
+const APP_URL = import.meta.env.PUBLIC_APP_URL || "http://localhost:3000"
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>Platform</title>
+  </head>
+  <body>
+    <nav
+      class="flex items-center justify-between px-8 py-5 border-b border-border"
+    >
+      <img src="/intech-logo.png" alt="Intech Logo" class="h-8" />
+      <a href={`${APP_URL}/sign-in`} class="no-underline">
+        <Button client:load variant="ghost" size="sm">Sign in →</Button>
+      </a>
+    </nav>
+    <main
+      class="flex flex-col items-center justify-center min-h-[calc(100vh-65px)] px-8 py-16 text-center"
+    >
+      <span
+        class="inline-flex items-center text-xs font-medium text-muted-foreground border border-border rounded-full px-3 py-1 mb-6"
+      >
+        Full-stack monorepo template
+      </span>
+      <h1
+        class="text-[clamp(2rem,6vw,3.5rem)] font-bold tracking-[-0.04em] leading-[1.1] max-w-[640px] mb-5"
+      >
+        Build production apps, faster
+      </h1>
+      <p class="text-[1.0625rem] text-muted-foreground max-w-[480px] mb-10">
+        A ready-to-use monorepo with Astro, TanStack Start, FastAPI, and
+        PostgreSQL — wired together with Docker and Turbo.
+      </p>
+      <div class="flex gap-3 flex-wrap justify-center">
+        <a href="/design-system/components" class="no-underline">
+          <Button client:load size="lg" className="p-4">UI Library <ArrowRight /></Button>
+        </a>
+      </div>
+      <div
+        class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-6 max-w-[720px] w-full mt-20 text-left"
+      >
+        <div class="p-5 border border-border rounded-lg">
+          <p class="text-sm font-semibold mb-1.5">Astro landing</p>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            Static-first page with zero JS by default.
+          </p>
+        </div>
+        <div class="p-5 border border-border rounded-lg">
+          <p class="text-sm font-semibold mb-1.5">TanStack Start</p>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            Full-stack React with SSR, Nitro, and file-based routing.
+          </p>
+        </div>
+        <div class="p-5 border border-border rounded-lg">
+          <p class="text-sm font-semibold mb-1.5">FastAPI backend</p>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            Async Python API with SQLAlchemy and Alembic migrations.
+          </p>
+        </div>
+        <div class="p-5 border border-border rounded-lg">
+          <p class="text-sm font-semibold mb-1.5">Clerk auth</p>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            JWT-verified authentication on every protected request.
+          </p>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { Switch } from "@workspace/ui/components/switch";
+import { Label } from "@workspace/ui/components/label";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Switch</h3>
+
+  <ShowcaseRow label="States">
+    <Switch client:load />
+    <Switch client:load defaultChecked />
+    <Switch client:load disabled />
+    <Switch client:load defaultChecked disabled />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Small size">
+    <Switch client:load size="sm" />
+    <Switch client:load size="sm" defaultChecked />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="With label">
+    <div class="flex items-center gap-2">
+      <Switch client:load id="notifications" defaultChecked />
+      <Label client:load htmlFor="notifications">Enable notifications</Label>
+    </div>
+  </ShowcaseRow>
+</div>

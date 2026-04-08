@@ -1,0 +1,23 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { Checkbox } from "@workspace/ui/components/checkbox";
+import { Label } from "@workspace/ui/components/label";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Checkbox</h3>
+
+  <ShowcaseRow label="States">
+    <Checkbox client:load />
+    <Checkbox client:load defaultChecked />
+    <Checkbox client:load disabled />
+    <Checkbox client:load defaultChecked disabled />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="With label">
+    <div class="flex items-center gap-2">
+      <Checkbox client:load id="terms" />
+      <Label client:load htmlFor="terms">Accept terms and conditions</Label>
+    </div>
+  </ShowcaseRow>
+</div>

@@ -1,0 +1,12 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { SonnerDemo } from "./SonnerDemo";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Sonner (Toast)</h3>
+
+  <ShowcaseRow label="Toast variants">
+    <SonnerDemo client:load />
+  </ShowcaseRow>
+</div>

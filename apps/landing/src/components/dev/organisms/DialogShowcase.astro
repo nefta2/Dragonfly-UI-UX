@@ -1,0 +1,16 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { DialogDefaultDemo, DialogDestructiveDemo } from "./DialogDemo";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Dialog</h3>
+
+  <ShowcaseRow label="Default">
+    <DialogDefaultDemo client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Destructive action">
+    <DialogDestructiveDemo client:load />
+  </ShowcaseRow>
+</div>

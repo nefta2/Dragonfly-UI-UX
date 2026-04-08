@@ -1,0 +1,96 @@
+---
+import "../styles/global.css";
+import { LayoutGrid, Palette, Type, Gem, Mail, Moon } from "@lucide/astro";
+
+interface Props {
+  title: string;
+  activeTab: string;
+}
+
+const { title, activeTab } = Astro.props;
+
+const tabs = [
+  { id: "components", label: "Components", icon: LayoutGrid, href: "/design-system/components" },
+  { id: "colors",     label: "Colors",     icon: Palette,    href: null },
+  { id: "typography", label: "Typography", icon: Type,       href: null },
+  { id: "logos",      label: "Logos",      icon: Gem,        href: null },
+  { id: "templates",  label: "Templates",  icon: Mail,       href: null },
+];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+  </head>
+  <body class="bg-background text-foreground antialiased">
+    <!-- Sticky header -->
+    <header class="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
+      <div class="mx-auto flex items-center px-6 py-3">
+        <!-- Left: logo + badge -->
+        <div class="flex items-center gap-3">
+          <a href="/" class="flex items-center no-underline">
+            <img src="/intech-logo.png" alt="Intech Logo" class="h-8" />
+          </a>
+          <span data-slot="badge" class="inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap bg-secondary text-secondary-foreground">v1.0</span>
+        </div>
+
+        <!-- Center: tab nav -->
+        <div class="flex-1 flex justify-center">
+          <nav class="flex items-center">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              const isDisabled = tab.href === null;
+              const baseClass = "flex items-center gap-1.5 px-4 py-3 text-sm transition-colors";
+              const activeClass = "border-b-2 border-primary text-foreground font-medium";
+              const disabledClass = "text-muted-foreground opacity-60 cursor-not-allowed pointer-events-none";
+              const defaultClass = "text-muted-foreground hover:text-foreground";
+
+              if (isDisabled) {
+                return (
+                  <span class={`${baseClass} ${disabledClass}`}>
+                    <tab.icon size={14} />
+                    {tab.label}
+                  </span>
+                );
+              }
+              return (
+                <a
+                  href={tab.href}
+                  class={`${baseClass} ${isActive ? activeClass : defaultClass} no-underline`}
+                >
+                  <tab.icon size={14} />
+                  {tab.label}
+                </a>
+              );
+            })}
+          </nav>
+        </div>
+
+        <!-- Right: dark mode toggle placeholder -->
+        <div class="flex items-center">
+          <button class="p-2 rounded-md hover:bg-muted" aria-label="Toggle dark mode">
+            <Moon size={18} />
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="mx-auto flex gap-0">
+      <!-- Sidebar slot -->
+      <aside class="hidden lg:block w-56 shrink-0 border-r border-border">
+        <div class="sticky top-[57px] overflow-y-auto h-[calc(100vh-57px)] px-3">
+          <slot name="sidebar" />
+        </div>
+      </aside>
+
+      <!-- Main content slot -->
+      <main class="flex-1 min-w-0 py-8 px-6 lg:px-8">
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>

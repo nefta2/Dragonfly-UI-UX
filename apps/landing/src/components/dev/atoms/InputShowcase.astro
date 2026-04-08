@@ -1,0 +1,31 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro"
+import { Input } from "@workspace/ui/components/input"
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Input</h3>
+
+  <ShowcaseRow label="States">
+    <Input client:load className="w-56" placeholder="Placeholder..." />
+    <Input client:load className="w-56" defaultValue="With value" />
+    <Input client:load className="w-56" placeholder="Disabled" disabled />
+    <Input
+      client:load
+      className="w-56"
+      aria-invalid="true"
+      defaultValue="Invalid"
+    />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Types">
+    <Input
+      client:load
+      className="w-56"
+      type="email"
+      placeholder="Email address"
+    />
+    <Input client:load className="w-56" type="password" defaultValue="secret" />
+    <Input client:load className="w-56" type="number" placeholder="0" />
+  </ShowcaseRow>
+</div>

@@ -1,0 +1,55 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+.pnpm-store/
+
+# Python
+__pycache__
+**/__pycache__
+*.py[cod]
+*.pyo
+.venv
+.mypy_cache
+.ruff_cache
+.pytest_cache
+htmlcov
+.coverage
+*.egg-info
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Testing
+coverage
+
+# Turbo
+.turbo
+
+# Vercel
+.vercel
+
+# Build Outputs
+dist
+.output
+.nitro
+.tanstack
+.vinxi
+
+# Debug
+npm-debug.log*
+
+# Misc
+.DS_Store
+*.pem
+
+# Claude Code context (shared with team — commit agents, skills, rules, settings)
+# Personal overrides stay local:
+.claude/settings.local.json
+CLAUDE.local.md
+# Crawl state is runtime-generated, not committed
+config/ui-crawl-state.yaml

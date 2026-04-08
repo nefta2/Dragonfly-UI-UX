@@ -1,0 +1,20 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro"
+import { InputOTPBasic, InputOTPFourDigit, InputOTPDisabled } from "./InputOTPDemo"
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Input OTP</h3>
+
+  <ShowcaseRow label="6-digit with separator">
+    <InputOTPBasic client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="4-digit">
+    <InputOTPFourDigit client:load />
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Disabled">
+    <InputOTPDisabled client:load />
+  </ShowcaseRow>
+</div>

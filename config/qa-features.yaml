@@ -1,0 +1,136 @@
+defaults:
+  issue_repo: al3k07/base-agentic-development-template
+  issue_labels:
+    - qa
+    - bug
+  runner: playwright-mcp
+  remote_policy: smoke-only-on-production-like-targets
+
+features:
+  - slug: landing-home
+    app: apps/landing
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - /
+    qa_mode: smoke
+    issue_component: landing-home
+    happy_paths:
+      - Landing page loads with nav, hero heading, and feature grid
+      - Sign in button in nav links to the app sign-in page
+      - UI Library button links to /dev/components
+    variations:
+      - Page renders correctly on mobile viewport
+      - All external links open correctly
+
+  - slug: landing-component-showcase
+    app: apps/landing
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - /dev/components
+    qa_mode: smoke
+    issue_component: landing-component-showcase
+    happy_paths:
+      - Component showcase page loads and displays all UI component sections
+      - Each component category (atoms, molecules, organisms) is visible
+    variations:
+      - Interactive components (Tooltip, Dialog, Sheet, Sonner) respond to interaction
+      - Radio group, select, checkbox, switch inputs are functional
+
+  - slug: app-home-unauthenticated
+    app: apps/app
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - /
+    qa_mode: smoke
+    issue_component: app-home-unauthenticated
+    happy_paths:
+      - Home page shows welcome message and Sign in button for unauthenticated users
+      - Sign in button navigates to /sign-in
+    variations:
+      - Authenticated users are redirected to /users automatically
+      - Page renders on mobile viewport
+
+  - slug: app-sign-in
+    app: apps/app
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - /sign-in
+    qa_mode: smoke
+    issue_component: app-sign-in
+    happy_paths:
+      - Sign-in page loads and displays Clerk SignIn widget
+      - Valid credentials authenticate and redirect to /users
+    variations:
+      - Invalid credentials show appropriate Clerk error message
+      - Sign-in page is accessible when already signed out
+
+  - slug: app-users-dashboard
+    app: apps/app
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - /users
+    qa_mode: authenticated
+    issue_component: app-users-dashboard
+    happy_paths:
+      - Authenticated users see the users table with email, role, Clerk ID, and created date columns
+      - Total user count is shown in the header
+      - UserButton is present and functional in the header
+    variations:
+      - Unauthenticated access redirects to /sign-in
+      - Empty state shows "No users found" message
+      - Table columns hide correctly on smaller viewports (Clerk ID hidden on md, Created hidden on lg)
+      - API error displays error message in the UI
+
+  - slug: api-auth-sync
+    app: backend
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - POST /api/v1/auth/sync
+    qa_mode: authenticated
+    issue_component: api-auth-sync
+    happy_paths:
+      - Valid Clerk Bearer token + email syncs user and returns UserResponse
+      - Subsequent sync for same Clerk user returns existing user (upsert)
+    variations:
+      - Missing Authorization header returns 422
+      - Malformed Bearer token returns 401
+      - Invalid/expired Clerk token returns 401
+      - Missing email in body returns 422
+
+  - slug: api-users-crud
+    app: backend
+    owners:
+      - qa-engineer
+      - test-engineer
+    entrypoints:
+      - GET /api/v1/users
+      - POST /api/v1/users
+      - GET /api/v1/users/{user_id}
+      - PATCH /api/v1/users/{user_id}
+      - DELETE /api/v1/users/{user_id}
+    qa_mode: authenticated
+    issue_component: api-users-crud
+    happy_paths:
+      - List users returns paginated response with total, page, pages fields
+      - Create user with valid email + password returns 201 with UserResponse
+      - Get user by UUID returns UserResponse
+      - Patch user email or role returns updated UserResponse
+      - Delete user returns 204
+    variations:
+      - List users requires authentication (401 without token)
+      - Create user with duplicate email returns 409
+      - Get non-existent user UUID returns 404
+      - Patch with invalid email format returns 422
+      - Delete non-existent user returns 404

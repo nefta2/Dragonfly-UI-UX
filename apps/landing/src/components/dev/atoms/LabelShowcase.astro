@@ -1,0 +1,25 @@
+---
+import ShowcaseRow from "../ShowcaseRow.astro";
+import { Label } from "@workspace/ui/components/label";
+import { Input } from "@workspace/ui/components/input";
+---
+
+<div class="flex flex-col gap-6">
+  <h3 class="text-sm font-semibold">Label</h3>
+
+  <ShowcaseRow label="Standalone">
+    <Label client:load>Standalone label</Label>
+    <Label client:load className="text-muted-foreground">Muted label</Label>
+  </ShowcaseRow>
+
+  <ShowcaseRow label="Paired with input">
+    <div class="flex flex-col gap-1.5">
+      <Label client:load htmlFor="name-input">Full name</Label>
+      <Input client:load id="name-input" placeholder="John Doe" className="w-56" />
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <Label client:load htmlFor="email-input">Email</Label>
+      <Input client:load id="email-input" type="email" placeholder="you@example.com" className="w-56" />
+    </div>
+  </ShowcaseRow>
+</div>
