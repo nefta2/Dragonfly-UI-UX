@@ -1,6 +1,8 @@
 import { clerkMiddleware } from "@clerk/tanstack-react-start/server";
 import { createStart } from "@tanstack/react-start";
 
+const hasClerkKey = !!process.env.CLERK_SECRET_KEY;
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [clerkMiddleware()],
+  requestMiddleware: hasClerkKey ? [clerkMiddleware()] : [],
 }));

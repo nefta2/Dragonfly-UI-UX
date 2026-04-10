@@ -11,8 +11,7 @@ import appCss from "@workspace/ui/globals.css?url"
 
 const fetchClerkPublishableKey = createServerFn({ method: "GET" }).handler(
   () => {
-    const publishableKey = process.env.CLERK_PUBLISHABLE_KEY
-    return publishableKey!
+    return process.env.CLERK_PUBLISHABLE_KEY ?? ""
   }
 )
 
