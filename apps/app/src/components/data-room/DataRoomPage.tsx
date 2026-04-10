@@ -1,15 +1,24 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
 import { Input } from "@workspace/ui/components/input"
+import { Separator } from "@workspace/ui/components/separator"
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@workspace/ui/components/collapsible"
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import {
   Menu,
   Search,
@@ -23,9 +32,6 @@ import {
   ChevronRight,
   FolderPlus,
   Upload,
-  Check,
-  Circle,
-  GripVertical,
   FileText,
   FileSpreadsheet,
   Presentation,
@@ -39,6 +45,9 @@ import {
   Tags,
   Wand,
   Trash2,
+  MoreHorizontal,
+  AlertCircle,
+  Layers,
 } from "lucide-react"
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -63,33 +72,29 @@ interface CategorySection {
   id: string
   title: string
   pct: number
-  strokeColor: string
-  textColor: string
   missingCount?: number
   requiredLabel: string
   isComplete?: boolean
-  borderColor?: string
   requirements: RequirementItem[]
 }
 
-interface TableRowData {
+interface FlatFileRow {
   name: string
-  docType: string | null
-  isRequired: boolean
-  category: string | null
-  badge: "auto" | "review" | "none"
-  evidence: number | null
   size: string
-  hasRedBorder: boolean
-  statusCompleted: boolean
+  date: string
+  badge: "auto" | "review"
+  docType: string
+  isRequired: boolean
+  categoryId: string | null
+  categoryTitle: string | null
 }
 
 const CAT_COLORS: Record<string, { bg: string; text: string }> = {
   "Strategy & Market Research": { bg: "rgba(59, 130, 246, 0.125)", text: "rgb(59, 130, 246)" },
   "Sales & Marketing": { bg: "rgba(245, 158, 11, 0.125)", text: "rgb(245, 158, 11)" },
-  "Finance": { bg: "rgba(16, 185, 129, 0.125)", text: "rgb(16, 185, 129)" },
-  "Interviews": { bg: "rgba(99, 102, 241, 0.125)", text: "rgb(99, 102, 241)" },
-  "Operations": { bg: "rgba(139, 92, 246, 0.125)", text: "rgb(139, 92, 246)" },
+  Finance: { bg: "rgba(16, 185, 129, 0.125)", text: "rgb(16, 185, 129)" },
+  Interviews: { bg: "rgba(99, 102, 241, 0.125)", text: "rgb(99, 102, 241)" },
+  Operations: { bg: "rgba(139, 92, 246, 0.125)", text: "rgb(139, 92, 246)" },
   "Product & Technology": { bg: "rgba(236, 72, 153, 0.125)", text: "rgb(236, 72, 153)" },
 }
 
@@ -100,8 +105,6 @@ const CATEGORIES: CategorySection[] = [
     id: "strategy",
     title: "Strategy & Market Research",
     pct: 100,
-    strokeColor: "stroke-yellow-600",
-    textColor: "text-yellow-600",
     requiredLabel: "0/0 required · 3/3 optional",
     requirements: [
       {
@@ -111,12 +114,7 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 1,
         files: [
-          {
-            name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf",
-            size: "3.02 MB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf", size: "3.02 MB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
       {
@@ -126,42 +124,12 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 6,
         files: [
-          {
-            name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf",
-            size: "239.8 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772501897516-ClinIntell_Competitors__1_.docx",
-            size: "24.98 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772493048028-ClinIntell_Competitors.docx",
-            size: "25.48 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf",
-            size: "239.8 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772501897516-ClinIntell_Competitors__1_.docx",
-            size: "24.98 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772493048028-ClinIntell_Competitors.docx",
-            size: "25.48 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", size: "239.8 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772501897516-ClinIntell_Competitors__1_.docx", size: "24.98 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493048028-ClinIntell_Competitors.docx", size: "25.48 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", size: "239.8 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772501897516-ClinIntell_Competitors__1_.docx", size: "24.98 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493048028-ClinIntell_Competitors.docx", size: "25.48 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
       {
@@ -171,36 +139,11 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 5,
         files: [
-          {
-            name: "1773174250453-ClinIntell-eBook-TransformingHospitalReimbursementRiskAdjustmentPerformance.pdf",
-            size: "3.36 MB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773174235789-ClinIntell_-_eBook_-_Mastering_Clinical_Documentation_Improvement.pdf",
-            size: "450.3 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773174197984-2024_WVU_Medicine_Article.pdf",
-            size: "1.57 MB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773174250453-ClinIntell-eBook-TransformingHospitalReimbursementRiskAdjustmentPerformance.pdf",
-            size: "3.36 MB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773174235789-ClinIntell_-_eBook_-_Mastering_Clinical_Documentation_Improvement.pdf",
-            size: "450.3 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1773174250453-ClinIntell-eBook-TransformingHospitalReimbursementRiskAdjustmentPerformance.pdf", size: "3.36 MB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174235789-ClinIntell_-_eBook_-_Mastering_Clinical_Documentation_Improvement.pdf", size: "450.3 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174197984-2024_WVU_Medicine_Article.pdf", size: "1.57 MB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174250453-ClinIntell-eBook-TransformingHospitalReimbursementRiskAdjustmentPerformance.pdf", size: "3.36 MB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174235789-ClinIntell_-_eBook_-_Mastering_Clinical_Documentation_Improvement.pdf", size: "450.3 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
     ],
@@ -209,8 +152,6 @@ const CATEGORIES: CategorySection[] = [
     id: "finance",
     title: "Finance",
     pct: 50,
-    strokeColor: "stroke-red-600",
-    textColor: "text-red-600",
     missingCount: 1,
     requiredLabel: "1/2 required",
     requirements: [
@@ -221,34 +162,17 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          {
-            name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx",
-            size: "157.08 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx",
-            size: "157.08 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
+          { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", size: "157.08 KB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", size: "157.08 KB", date: "Apr 9, 2026", badge: "review" },
         ],
       },
-      {
-        id: "f2",
-        name: "Itemized Budget",
-        type: "required",
-        status: "missing",
-      },
+      { id: "f2", name: "Itemized Budget", type: "required", status: "missing" },
     ],
   },
   {
     id: "sales",
     title: "Sales & Marketing",
     pct: 43,
-    strokeColor: "stroke-red-600",
-    textColor: "text-red-600",
     missingCount: 4,
     requiredLabel: "3/7 required",
     requirements: [
@@ -259,56 +183,16 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 5,
         files: [
-          {
-            name: "1773174205853-2026.01_Prospect_Slide_TEMPLATE (1).pptx",
-            size: "3.59 MB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf",
-            size: "3.02 MB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1773174264484-Jan26_ClinIntell_Overview_Brochure.pdf",
-            size: "4.61 MB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1773174180265-2024_Physicians_Point_of_View_-_ClinIntell_vs_Conventional_Tools.pdf",
-            size: "1.31 MB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1773174205853-2026.01_Prospect_Slide_TEMPLATE (1).pptx",
-            size: "3.59 MB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
+          { name: "1773174205853-2026.01_Prospect_Slide_TEMPLATE (1).pptx", size: "3.59 MB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf", size: "3.02 MB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1773174264484-Jan26_ClinIntell_Overview_Brochure.pdf", size: "4.61 MB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1773174180265-2024_Physicians_Point_of_View_-_ClinIntell_vs_Conventional_Tools.pdf", size: "1.31 MB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1773174205853-2026.01_Prospect_Slide_TEMPLATE (1).pptx", size: "3.59 MB", date: "Apr 9, 2026", badge: "review" },
         ],
       },
-      {
-        id: "sm2",
-        name: "Sales Call Recordings",
-        type: "required",
-        status: "missing",
-      },
-      {
-        id: "sm3",
-        name: "Management KPIs",
-        type: "required",
-        status: "missing",
-      },
-      {
-        id: "sm4",
-        name: "Ideal Customer Profile",
-        type: "required",
-        status: "missing",
-      },
+      { id: "sm2", name: "Sales Call Recordings", type: "required", status: "missing" },
+      { id: "sm3", name: "Management KPIs", type: "required", status: "missing" },
+      { id: "sm4", name: "Ideal Customer Profile", type: "required", status: "missing" },
       {
         id: "sm5",
         name: "Customer List with Details",
@@ -316,18 +200,8 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          {
-            name: "1773174154303-Final_Version_of_BD_Last_12_Month_Data_with_URLs.xlsx",
-            size: "549.62 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1773174154303-Final_Version_of_BD_Last_12_Month_Data_with_URLs.xlsx",
-            size: "549.62 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
+          { name: "1773174154303-Final_Version_of_BD_Last_12_Month_Data_with_URLs.xlsx", size: "549.62 KB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1773174154303-Final_Version_of_BD_Last_12_Month_Data_with_URLs.xlsx", size: "549.62 KB", date: "Apr 9, 2026", badge: "review" },
         ],
       },
       {
@@ -337,37 +211,19 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          {
-            name: "1773892474234-ClinIntell_Open_Pipeline_3.17.26.xlsx",
-            size: "21.45 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
-          {
-            name: "1773892474234-ClinIntell_Open_Pipeline_3.17.26.xlsx",
-            size: "21.45 KB",
-            date: "Apr 9, 2026",
-            badge: "review",
-          },
+          { name: "1773892474234-ClinIntell_Open_Pipeline_3.17.26.xlsx", size: "21.45 KB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1773892474234-ClinIntell_Open_Pipeline_3.17.26.xlsx", size: "21.45 KB", date: "Apr 9, 2026", badge: "review" },
         ],
       },
-      {
-        id: "sm7",
-        name: "Churn Data",
-        type: "required",
-        status: "missing",
-      },
+      { id: "sm7", name: "Churn Data", type: "required", status: "missing" },
     ],
   },
   {
     id: "operations",
     title: "Operations",
     pct: 100,
-    strokeColor: "stroke-green-600",
-    textColor: "text-green-600",
     requiredLabel: "1/1 required · 0/2 optional",
     isComplete: true,
-    borderColor: "border-green-500/30",
     requirements: [
       {
         id: "op1",
@@ -376,61 +232,24 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          {
-            name: "1772493121651-2026_ClinIntell_Org_Chart.pptx",
-            size: "354.83 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772493121651-2026_ClinIntell_Org_Chart.pptx",
-            size: "354.83 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1772493121651-2026_ClinIntell_Org_Chart.pptx", size: "354.83 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493121651-2026_ClinIntell_Org_Chart.pptx", size: "354.83 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
-      {
-        id: "op2",
-        name: "Quality Control Documentation",
-        type: "optional",
-        status: "empty",
-      },
-      {
-        id: "op3",
-        name: "OKR Tracking",
-        type: "optional",
-        status: "empty",
-      },
+      { id: "op2", name: "Quality Control Documentation", type: "optional", status: "empty" },
+      { id: "op3", name: "OKR Tracking", type: "optional", status: "empty" },
     ],
   },
   {
     id: "product",
     title: "Product & Technology",
     pct: 0,
-    strokeColor: "stroke-red-600",
-    textColor: "text-red-600",
     missingCount: 3,
     requiredLabel: "0/3 required · 1/2 optional",
     requirements: [
-      {
-        id: "pt1",
-        name: "Offerings & Pricing",
-        type: "required",
-        status: "missing",
-      },
-      {
-        id: "pt2",
-        name: "Product Demo Recording",
-        type: "required",
-        status: "missing",
-      },
-      {
-        id: "pt3",
-        name: "Product Improvement Plan",
-        type: "required",
-        status: "missing",
-      },
+      { id: "pt1", name: "Offerings & Pricing", type: "required", status: "missing" },
+      { id: "pt2", name: "Product Demo Recording", type: "required", status: "missing" },
+      { id: "pt3", name: "Product Improvement Plan", type: "required", status: "missing" },
       {
         id: "pt4",
         name: "Client-Requested Features",
@@ -438,68 +257,29 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          {
-            name: "1772493103255-10_primary_functions_features.docx",
-            size: "24.46 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772493103255-10_primary_functions_features.docx",
-            size: "24.46 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1772493103255-10_primary_functions_features.docx", size: "24.46 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493103255-10_primary_functions_features.docx", size: "24.46 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
-      {
-        id: "pt5",
-        name: "Software Tech Stack Summary",
-        type: "optional",
-        status: "empty",
-      },
+      { id: "pt5", name: "Software Tech Stack Summary", type: "optional", status: "empty" },
     ],
   },
   {
     id: "access",
     title: "Access",
     pct: 100,
-    strokeColor: "stroke-yellow-600",
-    textColor: "text-yellow-600",
     requiredLabel: "0/0 required · 0/4 optional",
     requirements: [
-      {
-        id: "ac1",
-        name: "CRM Access (View Only)",
-        type: "optional",
-        status: "empty",
-      },
-      {
-        id: "ac2",
-        name: "Communication Tool Access",
-        type: "optional",
-        status: "empty",
-      },
-      {
-        id: "ac3",
-        name: "Project Management Tool Access",
-        type: "optional",
-        status: "empty",
-      },
-      {
-        id: "ac4",
-        name: "Financial Reporting Tool Access",
-        type: "optional",
-        status: "empty",
-      },
+      { id: "ac1", name: "CRM Access (View Only)", type: "optional", status: "empty" },
+      { id: "ac2", name: "Communication Tool Access", type: "optional", status: "empty" },
+      { id: "ac3", name: "Project Management Tool Access", type: "optional", status: "empty" },
+      { id: "ac4", name: "Financial Reporting Tool Access", type: "optional", status: "empty" },
     ],
   },
   {
     id: "interviews",
     title: "Interviews",
     pct: 100,
-    strokeColor: "stroke-yellow-600",
-    textColor: "text-yellow-600",
     requiredLabel: "0/0 required · 3/4 optional",
     requirements: [
       {
@@ -509,54 +289,14 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 8,
         files: [
-          {
-            name: "1773258621389-Stakeholder_Interview__Dr_Terrance_Govender.docx",
-            size: "48.06 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258617244-Stakeholder_Interview__John_Cossa__1_.docx",
-            size: "16.65 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258608009-Stakeholder_Interview__So_Sun__1_.docx",
-            size: "17.57 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892158762-Stakeholder_Interview__Brian_Schaffer.docx",
-            size: "23.43 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892122650-Stakeholder_Interview_w__Christina__Steve_Petrillo__-_March_05.docx",
-            size: "20.12 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258621389-Stakeholder_Interview__Dr_Terrance_Govender.docx",
-            size: "48.06 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258617244-Stakeholder_Interview__John_Cossa__1_.docx",
-            size: "16.65 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258608009-Stakeholder_Interview__So_Sun__1_.docx",
-            size: "17.57 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1773258621389-Stakeholder_Interview__Dr_Terrance_Govender.docx", size: "48.06 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258617244-Stakeholder_Interview__John_Cossa__1_.docx", size: "16.65 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258608009-Stakeholder_Interview__So_Sun__1_.docx", size: "17.57 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892158762-Stakeholder_Interview__Brian_Schaffer.docx", size: "23.43 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892122650-Stakeholder_Interview_w__Christina__Steve_Petrillo__-_March_05.docx", size: "20.12 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258621389-Stakeholder_Interview__Dr_Terrance_Govender.docx", size: "48.06 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258617244-Stakeholder_Interview__John_Cossa__1_.docx", size: "16.65 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258608009-Stakeholder_Interview__So_Sun__1_.docx", size: "17.57 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
       {
@@ -566,111 +306,25 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 16,
         files: [
-          {
-            name: "1773892251355-Stakeholder_Interview__So_Sun.docx",
-            size: "26.33 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892220237-Stakeholder_Interview__Ryan_Woodward.docx",
-            size: "25.04 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892189544-Stakeholder_Interview__John_Cossa.docx",
-            size: "27.06 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892158762-Stakeholder_Interview__Brian_Schaffer.docx",
-            size: "23.43 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892122650-Stakeholder_Interview_w__Christina__Steve_Petrillo__-_March_05.docx",
-            size: "26.55 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892117384-Stakeholder_Interview__Sochettra_Sun__-_Product_focus.docx",
-            size: "28.45 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892110732-Stakeholder_interview_-_Erik_Ordal_March_16.docx",
-            size: "36.88 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772569056746-ClinIntell_-_RevOps_Onboarding_Interview_-_March_3rd.docx",
-            size: "43.85 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772569016880-ClinIntell_Value_Creation_Blueprint_Kickoff_Transcript.docx",
-            size: "30.86 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          // Second batch: rows 1-3 then 6-9 (skips Brian Schaffer and Christina)
-          {
-            name: "1773892251355-Stakeholder_Interview__So_Sun.docx",
-            size: "26.33 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892220237-Stakeholder_Interview__Ryan_Woodward.docx",
-            size: "25.04 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892189544-Stakeholder_Interview__John_Cossa.docx",
-            size: "27.06 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892117384-Stakeholder_Interview__Sochettra_Sun__-_Product_focus.docx",
-            size: "28.45 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773892110732-Stakeholder_interview_-_Erik_Ordal_March_16.docx",
-            size: "36.88 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772569056746-ClinIntell_-_RevOps_Onboarding_Interview_-_March_3rd.docx",
-            size: "43.85 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1772569016880-ClinIntell_Value_Creation_Blueprint_Kickoff_Transcript.docx",
-            size: "30.86 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1773892251355-Stakeholder_Interview__So_Sun.docx", size: "26.33 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892220237-Stakeholder_Interview__Ryan_Woodward.docx", size: "25.04 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892189544-Stakeholder_Interview__John_Cossa.docx", size: "27.06 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892158762-Stakeholder_Interview__Brian_Schaffer.docx", size: "23.43 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892122650-Stakeholder_Interview_w__Christina__Steve_Petrillo__-_March_05.docx", size: "26.55 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892117384-Stakeholder_Interview__Sochettra_Sun__-_Product_focus.docx", size: "28.45 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892110732-Stakeholder_interview_-_Erik_Ordal_March_16.docx", size: "36.88 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772569056746-ClinIntell_-_RevOps_Onboarding_Interview_-_March_3rd.docx", size: "43.85 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772569016880-ClinIntell_Value_Creation_Blueprint_Kickoff_Transcript.docx", size: "30.86 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892251355-Stakeholder_Interview__So_Sun.docx", size: "26.33 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892220237-Stakeholder_Interview__Ryan_Woodward.docx", size: "25.04 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892189544-Stakeholder_Interview__John_Cossa.docx", size: "27.06 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892117384-Stakeholder_Interview__Sochettra_Sun__-_Product_focus.docx", size: "28.45 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773892110732-Stakeholder_interview_-_Erik_Ordal_March_16.docx", size: "36.88 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772569056746-ClinIntell_-_RevOps_Onboarding_Interview_-_March_3rd.docx", size: "43.85 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772569016880-ClinIntell_Value_Creation_Blueprint_Kickoff_Transcript.docx", size: "30.86 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
-      {
-        id: "iv3",
-        name: "Interview Recordings",
-        type: "optional",
-        status: "empty",
-      },
+      { id: "iv3", name: "Interview Recordings", type: "optional", status: "empty" },
       {
         id: "iv4",
         name: "Interview Summaries",
@@ -678,30 +332,10 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 4,
         files: [
-          {
-            name: "1773258613237-Stakeholder_Interview__Ryan_Woodward__1_.docx",
-            size: "16.37 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773173757316-Fathom_Summary_ClinIntell____Beacon_Health_feedback_-_March_09.docx",
-            size: "10.08 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773258613237-Stakeholder_Interview__Ryan_Woodward__1_.docx",
-            size: "16.37 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
-          {
-            name: "1773173757316-Fathom_Summary_ClinIntell____Beacon_Health_feedback_-_March_09.docx",
-            size: "10.08 KB",
-            date: "Apr 9, 2026",
-            badge: "auto",
-          },
+          { name: "1773258613237-Stakeholder_Interview__Ryan_Woodward__1_.docx", size: "16.37 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773173757316-Fathom_Summary_ClinIntell____Beacon_Health_feedback_-_March_09.docx", size: "10.08 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773258613237-Stakeholder_Interview__Ryan_Woodward__1_.docx", size: "16.37 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773173757316-Fathom_Summary_ClinIntell____Beacon_Health_feedback_-_March_09.docx", size: "10.08 KB", date: "Apr 9, 2026", badge: "auto" },
         ],
       },
     ],
@@ -709,7 +343,6 @@ const CATEGORIES: CategorySection[] = [
 ]
 
 const UNCATEGORIZED_FILES: FileItem[] = [
-  // First batch (11 files)
   { name: "1773174264484-Jan26_ClinIntell_Overview_Brochure.pdf", size: "4.61 MB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1773174180265-2024_Physicians_Point_of_View_-_ClinIntell_vs_Conventional_Tools.pdf", size: "1.31 MB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1772493084288-Churned_Customer_Detail.pptx", size: "32.7 KB", date: "Apr 9, 2026", badge: "auto" },
@@ -721,7 +354,6 @@ const UNCATEGORIZED_FILES: FileItem[] = [
   { name: "1772492956836-ClinIntell_memoryBlue_CMO_Sheet_Music.docx", size: "38.39 KB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1772492952599-ClinIntell_memoryBlue_CFO_Sheet_Music.docx", size: "38.14 KB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1772492947901-1.31.2025_CAP_table.xlsx", size: "23.29 KB", date: "Apr 9, 2026", badge: "auto" },
-  // Second batch (11 files — same order but WVU replaces Physicians POV at position 2)
   { name: "1773174264484-Jan26_ClinIntell_Overview_Brochure.pdf", size: "4.61 MB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1773174197984-2024_WVU_Medicine_Article.pdf", size: "1.57 MB", date: "Apr 9, 2026", badge: "auto" },
   { name: "1772493084288-Churned_Customer_Detail.pptx", size: "32.7 KB", date: "Apr 9, 2026", badge: "auto" },
@@ -735,46 +367,44 @@ const UNCATEGORIZED_FILES: FileItem[] = [
   { name: "1772492947901-1.31.2025_CAP_table.xlsx", size: "23.29 KB", date: "Apr 9, 2026", badge: "auto" },
 ]
 
-const TABLE_ROWS: TableRowData[] = [
-  { name: "1773892474234-ClinIntell_Open_Pipeline_3.17.26.xlsx", docType: "Sales Pipeline & Loss Analysis", isRequired: true, category: "Sales & Marketing", badge: "review", evidence: 12, size: "21.45 KB", hasRedBorder: true, statusCompleted: true },
-  { name: "1773892251355-Stakeholder_Interview__So_Sun.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 27, size: "26.33 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892220237-Stakeholder_Interview__Ryan_Woodward.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 29, size: "25.04 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892189544-Stakeholder_Interview__John_Cossa.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "27.06 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892158762-Stakeholder_Interview__Brian_Schaffer.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "23.43 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892122650-Stakeholder_Interview_w__Christina__Steve_Petrillo__-_March_05.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 23, size: "26.55 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892117384-Stakeholder_Interview__Sochettra_Sun__-_Product_focus.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 19, size: "28.45 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773258621389-Stakeholder_Interview__Dr_Terrance_Govender.docx", docType: "Interview Notes", isRequired: false, category: "Interviews", badge: "auto", evidence: null, size: "48.06 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773892110732-Stakeholder_interview_-_Erik_Ordal_March_16.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "36.88 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773258617244-Stakeholder_Interview__John_Cossa__1_.docx", docType: "Interview Notes", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "16.65 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773258613237-Stakeholder_Interview__Ryan_Woodward__1_.docx", docType: "Interview Summaries", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "16.37 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773258608009-Stakeholder_Interview__So_Sun__1_.docx", docType: "Interview Notes", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "17.57 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", docType: "Competitor List", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 17, size: "239.8 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174264484-Jan26_ClinIntell_Overview_Brochure.pdf", docType: null, isRequired: false, category: null, badge: "auto", evidence: 0, size: "4.61 MB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174250453-ClinIntell-eBook-TransformingHospitalReimbursementRiskAdjustmentPerformance.pdf", docType: "Industry Reports", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 16, size: "3.36 MB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174235789-ClinIntell_-_eBook_-_Mastering_Clinical_Documentation_Improvement.pdf", docType: "Industry Reports", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 16, size: "450.3 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174205853-2026.01_Prospect_Slide_TEMPLATE (1).pptx", docType: "Sales Presentations & Templates", isRequired: true, category: "Sales & Marketing", badge: "review", evidence: null, size: "3.59 MB", hasRedBorder: true, statusCompleted: false },
-  { name: "1773174197984-2024_WVU_Medicine_Article.pdf", docType: "Industry Reports", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 15, size: "1.57 MB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174180265-2024_Physicians_Point_of_View_-_ClinIntell_vs_Conventional_Tools.pdf", docType: null, isRequired: false, category: null, badge: "none", evidence: null, size: "1.31 MB", hasRedBorder: false, statusCompleted: false },
-  { name: "1773174154303-Final_Version_of_BD_Last_12_Month_Data_with_URLs.xlsx", docType: "Customer List with Details", isRequired: true, category: "Sales & Marketing", badge: "review", evidence: 8, size: "549.62 KB", hasRedBorder: true, statusCompleted: true },
-  { name: "1773173757316-Fathom_Summary_ClinIntell____Beacon_Health_feedback_-_March_09.docx", docType: "Interview Summaries", isRequired: false, category: "Interviews", badge: "auto", evidence: 15, size: "10.08 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772569056746-ClinIntell_-_RevOps_Onboarding_Interview_-_March_3rd.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "43.85 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772569016880-ClinIntell_Value_Creation_Blueprint_Kickoff_Transcript.docx", docType: "Interview Transcripts", isRequired: false, category: "Interviews", badge: "auto", evidence: 0, size: "30.86 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772501897516-ClinIntell_Competitors__1_.docx", docType: "Competitor List", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 0, size: "24.98 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", docType: "Financial Statements", isRequired: true, category: "Finance", badge: "review", evidence: 16, size: "157.08 KB", hasRedBorder: true, statusCompleted: true },
-  { name: "1772493121651-2026_ClinIntell_Org_Chart.pptx", docType: "Organizational Chart", isRequired: true, category: "Operations", badge: "review", evidence: null, size: "354.83 KB", hasRedBorder: true, statusCompleted: false },
-  { name: "1772493103255-10_primary_functions_features.docx", docType: "Client-Requested Features", isRequired: false, category: "Product & Technology", badge: "auto", evidence: 0, size: "24.46 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493084288-Churned_Customer_Detail.pptx", docType: null, isRequired: false, category: null, badge: "review", evidence: null, size: "32.7 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf", docType: "Sales Presentations & Templates", isRequired: true, category: "Sales & Marketing", badge: "auto", evidence: 0, size: "3.02 MB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493048028-ClinIntell_Competitors.docx", docType: "Competitor List", isRequired: false, category: "Strategy & Market Research", badge: "auto", evidence: 0, size: "25.48 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493029593-DRAFT_ClinIntell_Vizient_C-Suite_Discussion_Points.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 0, size: "26.33 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772493010032-DRAFT_Clinical_Alignment_Initiative____Representing_Patient_Severity_Accurately.pptx", docType: null, isRequired: false, category: null, badge: "review", evidence: null, size: "93.93 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492992324-DRAFT_BD_Questions_for_Chief_Operating_Officer.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 17, size: "26.76 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492974788-DRAFT_BD_Discussion_Points_Chief_Financial_Officer.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 20, size: "26.66 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492960405-DRAFT_BD_Discussion_and_Questions_Chief_Medical_Officer.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 0, size: "26.6 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492956836-ClinIntell_memoryBlue_CMO_Sheet_Music.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 22, size: "38.39 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492952599-ClinIntell_memoryBlue_CFO_Sheet_Music.docx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 23, size: "38.14 KB", hasRedBorder: false, statusCompleted: false },
-  { name: "1772492947901-1.31.2025_CAP_table.xlsx", docType: null, isRequired: false, category: null, badge: "auto", evidence: 0, size: "23.29 KB", hasRedBorder: false, statusCompleted: true },
-]
+// ─── Derived data helper ───────────────────────────────────────────────────
+
+function flattenFiles(): FlatFileRow[] {
+  const rows: FlatFileRow[] = []
+  for (const cat of CATEGORIES) {
+    for (const req of cat.requirements) {
+      if (req.files) {
+        for (const f of req.files) {
+          rows.push({
+            ...f,
+            docType: req.name,
+            isRequired: req.type === "required",
+            categoryId: cat.id,
+            categoryTitle: cat.title,
+          })
+        }
+      }
+    }
+  }
+  for (const f of UNCATEGORIZED_FILES) {
+    rows.push({
+      ...f,
+      docType: "",
+      isRequired: false,
+      categoryId: null,
+      categoryTitle: null,
+    })
+  }
+  return rows
+}
+
+const ALL_FILES = flattenFiles()
+
+// ─── Computed KPI values ───────────────────────────────────────────────────
+
+const TOTAL_FILES = ALL_FILES.length
+const REVIEW_COUNT = ALL_FILES.filter((f) => f.badge === "review").length
+const UNCAT_COUNT = UNCATEGORIZED_FILES.length
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
@@ -788,488 +418,403 @@ function DragonflyLogo() {
   )
 }
 
-function CircularProgress({
-  pct,
-  strokeColor,
-  textColor,
-}: {
-  pct: number
-  strokeColor: string
-  textColor: string
-}) {
-  const circumference = 2 * Math.PI * 16
+function CircularProgress({ pct, size = 44 }: { pct: number; size?: number }) {
+  const r = (size - 6) / 2
+  const circumference = 2 * Math.PI * r
   const dashArray = (pct / 100) * circumference
+  const color =
+    pct === 100 ? "stroke-green-500" : pct >= 50 ? "stroke-amber-500" : "stroke-red-500"
   return (
-    <div className="relative flex flex-col items-center gap-0.5">
-      <svg
-        width="40"
-        height="40"
-        viewBox="0 0 40 40"
-        className="-rotate-90"
-        aria-hidden="true"
-      >
-        <circle
-          cx="20"
-          cy="20"
-          r="16"
-          fill="none"
-          strokeWidth="3"
-          className="stroke-gray-200 dark:stroke-gray-700"
-        />
-        <circle
-          cx="20"
-          cy="20"
-          r="16"
-          fill="none"
-          strokeWidth="3"
-          className={strokeColor}
-          strokeDasharray={`${dashArray} ${circumference}`}
-          strokeLinecap="round"
-        />
-      </svg>
-      <span className={cn("text-[10px] font-bold leading-none", textColor)}>
-        {pct}%
-      </span>
-    </div>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        className="stroke-muted"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        className={color}
+        strokeDasharray={`${dashArray} ${circumference}`}
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }
 
 function FileIcon({ name }: { name: string }) {
   const lower = name.toLowerCase()
-  if (lower.endsWith(".xlsx") || lower.endsWith(".csv")) {
-    return <FileSpreadsheet className="h-4 w-4 text-muted-foreground shrink-0" />
-  }
-  if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
-    return <Presentation className="h-4 w-4 text-muted-foreground shrink-0" />
-  }
-  return <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+  if (lower.endsWith(".xlsx") || lower.endsWith(".csv"))
+    return <FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />
+  if (lower.endsWith(".pptx") || lower.endsWith(".ppt"))
+    return <Presentation className="h-4 w-4 text-orange-500 shrink-0" />
+  if (lower.endsWith(".pdf"))
+    return <FileText className="h-4 w-4 text-red-500 shrink-0" />
+  return <FileText className="h-4 w-4 text-blue-500 shrink-0" />
 }
 
-function AutoBadge() {
+function SegmentBar({ uploaded, missing, empty }: { uploaded: number; missing: number; empty: number }) {
+  const total = uploaded + missing + empty
+  if (total === 0) return <div className="h-1 w-full rounded-full bg-muted" />
   return (
-    <span className="inline-flex items-center rounded-full border text-[10px] px-1.5 py-0 h-5 gap-1 shrink-0 bg-violet-500/10 text-violet-700 border-violet-500/30 dark:text-violet-400 dark:border-violet-500/30 dark:bg-violet-500/10">
-      <Sparkles className="h-3 w-3" aria-hidden="true" />
-      Auto
-    </span>
-  )
-}
-
-function ReviewBadge() {
-  return (
-    <button
-      className="inline-flex items-center rounded-full border text-[10px] px-1.5 py-0 h-5 gap-1 shrink-0 bg-amber-500/10 text-amber-700 border-amber-500/30 dark:text-amber-400 dark:border-amber-500/30 dark:bg-amber-500/10 cursor-pointer hover:bg-amber-500/20 transition-colors"
-      aria-label="Review this file"
-    >
-      <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-      Review
-    </button>
-  )
-}
-
-function FileRow({ file }: { file: FileItem }) {
-  return (
-    <div className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-muted/50 group text-sm">
-      <button
-        className="opacity-0 group-hover:opacity-100 cursor-grab text-muted-foreground transition-opacity"
-        aria-label="Drag to reorder"
-        tabIndex={-1}
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
-      <FileIcon name={file.name} />
-      <button
-        className="text-left text-foreground hover:text-primary hover:underline cursor-pointer font-medium flex-1 break-all"
-        title={file.name}
-      >
-        {file.name}
-      </button>
-      {file.badge === "auto" ? <AutoBadge /> : <ReviewBadge />}
-      <span className="text-xs text-muted-foreground shrink-0">{file.size}</span>
-      <span className="text-xs text-muted-foreground shrink-0 hidden sm:inline">{file.date}</span>
+    <div className="flex h-1 w-full gap-px rounded-full overflow-hidden">
+      {uploaded > 0 && (
+        <div className="bg-green-500 rounded-full" style={{ flex: uploaded }} />
+      )}
+      {missing > 0 && (
+        <div className="bg-red-500 rounded-full" style={{ flex: missing }} />
+      )}
+      {empty > 0 && (
+        <div className="bg-muted rounded-full" style={{ flex: empty }} />
+      )}
     </div>
   )
 }
 
-function RequirementRow({ req }: { req: RequirementItem }) {
-  const [open, setOpen] = useState(true)
+// ─── Sidebar ────────────────────────────────────────────────────────────────
 
-  const isMissing = req.status === "missing"
-  const isUploaded = req.status === "uploaded"
-
+function CategorySidebar({
+  activeFilter,
+  onSelect,
+}: {
+  activeFilter: string | null
+  onSelect: (id: string | null) => void
+}) {
   return (
-    <div
-      className={cn(
-        "rounded-md",
-        isMissing && "border-l-2 border-l-red-500 bg-red-500/5"
-      )}
-    >
-      <div className="flex items-center gap-2 py-2 px-3">
-        {/* Status icon */}
-        {isUploaded ? (
-          <Check
-            className="h-4 w-4 text-green-600 shrink-0"
-            aria-hidden="true"
-          />
-        ) : (
-          <Circle
-            className={cn(
-              "h-4 w-4 shrink-0",
-              isMissing ? "text-red-500" : "text-muted-foreground"
-            )}
-            aria-hidden="true"
-          />
-        )}
-
-        {/* Name */}
-        <span
-          className={cn(
-            "text-sm flex-1",
-            isUploaded && "text-foreground",
-            req.status === "empty" && "text-muted-foreground",
-            isMissing && "font-semibold text-red-600"
-          )}
-        >
-          {req.name}
-          {isMissing && (
-            <span className="ml-2 text-xs font-normal text-red-500 uppercase tracking-wide">
-              Missing
-            </span>
-          )}
-        </span>
-
-        {/* Required / Optional badge */}
-        <button
-          className={cn(
-            "inline-flex items-center rounded-full border text-[10px] px-1.5 py-0 h-5 shrink-0 transition-colors",
-            req.type === "required"
-              ? "bg-red-500/10 text-red-700 border-red-500/30 hover:bg-red-500/20 dark:text-red-400"
-              : "bg-blue-500/10 text-blue-700 border-blue-500/30 hover:bg-blue-500/20 dark:text-blue-400"
-          )}
-          aria-label={`${req.type} document`}
-        >
-          {req.type === "required" ? "Required" : "Optional"}
-        </button>
-
-        {/* File count badge */}
-        {isUploaded && req.fileCount !== undefined && (
+    <aside className="w-[260px] shrink-0 border-r bg-card/50">
+        <div className="p-3 space-y-0.5">
+          {/* All Files */}
           <button
-            onClick={() => setOpen(!open)}
-            className="inline-flex items-center rounded-full border text-[10px] px-1.5 py-0 h-5 gap-0.5 shrink-0 bg-secondary text-secondary-foreground border-border hover:bg-secondary/80 transition-colors"
-            aria-expanded={open}
-            aria-label={`${req.fileCount} file${req.fileCount !== 1 ? "s" : ""}`}
+            onClick={() => onSelect(null)}
+            className={cn(
+              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+              activeFilter === null
+                ? "bg-primary/10 text-primary border-l-2 border-primary font-medium"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
           >
-            {req.fileCount} {req.fileCount === 1 ? "file" : "files"}
-            <ChevronDown
-              className={cn(
-                "h-2.5 w-2.5 transition-transform",
-                open && "rotate-180"
-              )}
-            />
+            <Layers className="h-4 w-4 shrink-0" />
+            <span className="flex-1 text-left">All Files</span>
+            <span className="text-xs tabular-nums text-muted-foreground">{TOTAL_FILES}</span>
           </button>
-        )}
+
+          <Separator className="my-1.5" />
+
+          {/* Category items */}
+          {CATEGORIES.map((cat) => {
+            const isActive = activeFilter === cat.id
+            const colors = CAT_COLORS[cat.title]
+            const uploaded = cat.requirements.filter((r) => r.status === "uploaded").length
+            const missing = cat.requirements.filter((r) => r.status === "missing").length
+            const empty = cat.requirements.filter((r) => r.status === "empty").length
+            const fileCount = cat.requirements.reduce(
+              (sum, r) => sum + (r.files?.length ?? 0),
+              0
+            )
+
+            return (
+              <button
+                key={cat.id}
+                onClick={() => onSelect(cat.id)}
+                className={cn(
+                  "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                  isActive
+                    ? "bg-accent border-l-2 font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                )}
+                style={isActive && colors ? { borderColor: colors.text } : undefined}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: colors?.text ?? "#888" }}
+                    />
+                    <span className="truncate">{cat.title}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {cat.missingCount !== undefined && cat.missingCount > 0 && (
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
+                        {cat.missingCount}
+                      </span>
+                    )}
+                    {cat.isComplete && (
+                      <CircleCheck className="h-4 w-4 text-green-500" />
+                    )}
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {fileCount}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Segment bar */}
+                <div className="mt-2">
+                  <SegmentBar uploaded={uploaded} missing={missing} empty={empty} />
+                </div>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {cat.requiredLabel}
+                </p>
+              </button>
+            )
+          })}
+
+          <Separator className="my-1.5" />
+
+          {/* Uncategorized */}
+          <button
+            onClick={() => onSelect("uncategorized")}
+            className={cn(
+              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+              activeFilter === "uncategorized"
+                ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
+          >
+            <FileQuestion className="h-4 w-4 shrink-0" />
+            <span className="flex-1 text-left">Uncategorized</span>
+            <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
+              {UNCAT_COUNT}
+            </Badge>
+          </button>
+        </div>
+    </aside>
+  )
+}
+
+// ─── KPI Strip ──────────────────────────────────────────────────────────────
+
+function KpiStrip() {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Overall Progress */}
+      <div className="rounded-xl border bg-card p-4 flex items-center gap-4">
+        <div className="relative flex items-center justify-center">
+          <CircularProgress pct={38} size={48} />
+          <span className="absolute text-xs font-bold">38%</span>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-foreground">Overall Progress</p>
+          <p className="text-xs text-muted-foreground">Across all categories</p>
+        </div>
       </div>
 
-      {/* Files list */}
-      {isUploaded && req.files && open && (
-        <div className="pl-6 pb-1">
-          {req.files.map((f) => (
-            <FileRow key={f.name} file={f} />
-          ))}
+      {/* Required Documents */}
+      <div className="rounded-xl border bg-card p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-foreground">Required</p>
+          <AlertCircle className="h-4 w-4 text-red-500" />
         </div>
-      )}
+        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          5<span className="text-base font-normal text-muted-foreground"> / 13</span>
+        </p>
+        <div className="mt-2">
+          <SegmentBar uploaded={5} missing={8} empty={0} />
+        </div>
+        <p className="mt-1 text-[10px] text-red-500 font-medium">8 missing</p>
+      </div>
+
+      {/* Needs Review */}
+      <div className="rounded-xl border bg-card p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-foreground">Needs Review</p>
+          <TriangleAlert className="h-4 w-4 text-amber-500" />
+        </div>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{REVIEW_COUNT}</p>
+        <p className="mt-1 text-[10px] text-muted-foreground">Documents awaiting review</p>
+      </div>
+
+      {/* Uncategorized */}
+      <div className="rounded-xl border bg-card p-4 border-amber-500/30">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-foreground">Uncategorized</p>
+          <FileQuestion className="h-4 w-4 text-amber-500" />
+        </div>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{UNCAT_COUNT}</p>
+        <p className="mt-1 text-[10px] text-muted-foreground">Files need sorting</p>
+      </div>
     </div>
   )
 }
 
-function CategoryCard({ category }: { category: CategorySection }) {
-  const [open, setOpen] = useState(true)
+// ─── Document Table ─────────────────────────────────────────────────────────
 
+function DocumentTable({ rows }: { rows: FlatFileRow[] }) {
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <div
-        className={cn(
-          "rounded-lg bg-card border shadow-sm overflow-hidden",
-          category.borderColor && category.borderColor
-        )}
-      >
-        {/* Card header */}
-        <CollapsibleTrigger asChild>
-          <button className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors text-left">
-            <CircularProgress
-              pct={category.pct}
-              strokeColor={category.strokeColor}
-              textColor={category.textColor}
-            />
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-sm text-foreground">
-                  {category.title}
-                </span>
-                {category.isComplete && (
-                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium bg-green-600 text-white shrink-0">
-                    <CircleCheck className="h-3 w-3" aria-hidden="true" />
-                    Complete
-                  </span>
-                )}
-                {category.missingCount !== undefined && (
-                  <Badge variant="destructive" className="shrink-0 text-[10px]">
-                    {category.missingCount} missing
-                  </Badge>
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {category.requiredLabel}
-              </span>
-            </div>
-
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 text-muted-foreground transition-transform shrink-0",
-                open && "rotate-180"
-              )}
-              aria-hidden="true"
-            />
-          </button>
-        </CollapsibleTrigger>
-
-        {/* Card body */}
-        <CollapsibleContent>
-          <div className="border-t divide-y divide-border/50">
-            {category.requirements.map((req) => (
-              <RequirementRow key={req.id} req={req} />
+    <div className="flex flex-col overflow-hidden">
+      <div className="relative overflow-auto max-h-[600px]">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm border-b">
+            <tr>
+              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Name</th>
+              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Document Type</th>
+              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Category</th>
+              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Uploaded</th>
+              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Status</th>
+              <th className="h-11 px-4 text-right font-medium text-muted-foreground">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="[&_tr:last-child]:border-0">
+            {rows.map((row, i) => (
+              <DocumentRow key={i} row={row} />
             ))}
-          </div>
-        </CollapsibleContent>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-12 text-center text-muted-foreground">
+                  No files match the current filter.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
-    </Collapsible>
+    </div>
   )
 }
 
-function UncategorizedCard() {
-  const [open, setOpen] = useState(true)
-
-  return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <div className="rounded-lg bg-card border border-dashed border-border shadow-sm overflow-hidden">
-        <CollapsibleTrigger asChild>
-          <button className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors text-left">
-            <FileQuestion
-              className="h-8 w-8 text-muted-foreground shrink-0"
-              aria-hidden="true"
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm text-foreground">
-                  Uncategorized
-                </span>
-                <Badge variant="secondary" className="text-[10px]">
-                  22 files
-                </Badge>
-              </div>
-              <span className="text-xs text-muted-foreground">
-                Drag files to a requirement above to categorize them
-              </span>
-            </div>
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 text-muted-foreground transition-transform shrink-0",
-                open && "rotate-180"
-              )}
-              aria-hidden="true"
-            />
-          </button>
-        </CollapsibleTrigger>
-
-        <CollapsibleContent>
-          <div className="border-t px-2 py-2">
-            {UNCATEGORIZED_FILES.map((f) => (
-              <FileRow key={f.name} file={f} />
-            ))}
-          </div>
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
-  )
-}
-
-function TableRowItem({ row }: { row: TableRowData }) {
+function DocumentRow({ row }: { row: FlatFileRow }) {
+  const isUncategorized = row.categoryTitle === null
+  const catColors = row.categoryTitle ? CAT_COLORS[row.categoryTitle] : null
   const ext = row.name.split(".").pop()?.toLowerCase() ?? ""
-  const catColors = row.category ? CAT_COLORS[row.category] : null
 
   return (
     <tr
       className={cn(
-        "border-b transition-colors data-[state=selected]:bg-muted cursor-pointer hover:bg-muted/50",
-        row.hasRedBorder && "border-l-4 border-l-red-500"
+        "border-b transition-colors group cursor-pointer",
+        "hover:bg-muted/40",
+        isUncategorized && "bg-amber-500/[0.03]",
+        row.isRequired && "border-l-2 border-l-red-500"
       )}
     >
       {/* Name */}
-      <td className="p-4 align-middle font-medium">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <FileIcon name={row.name} />
-            <span className={cn(row.hasRedBorder ? "font-semibold" : "")}>{row.name}</span>
+      <td className="p-4 align-middle">
+        <div className="flex items-center gap-3 min-w-0">
+          <FileIcon name={row.name} />
+          <div className="min-w-0 flex-1">
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p className="font-mono text-xs truncate max-w-[320px] text-foreground">
+                    {row.name}
+                  </p>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-md">
+                  <p className="font-mono text-xs break-all">{row.name}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              {ext.toUpperCase()} &middot; {row.size}
+            </p>
           </div>
-          <div className="flex items-center gap-1 flex-wrap">
-            {row.badge === "review" && (
-              <div className="inline-flex items-center rounded-full border font-semibold transition-colors text-[10px] px-1.5 py-0 h-5 gap-1 shrink-0 cursor-pointer bg-amber-500/10 text-amber-700 border-amber-500/30">
-                <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-                Review
-              </div>
-            )}
-            {row.evidence !== null && (
-              <div className="inline-flex items-center rounded-full border font-semibold transition-colors text-[10px] px-1.5 py-0 h-5 gap-1 shrink-0 bg-green-500/10 text-green-700 border-green-500/30">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {row.evidence} evidence
-              </div>
-            )}
-            {row.badge === "auto" && (
-              <div className="inline-flex items-center rounded-full border font-semibold transition-colors text-[10px] px-1.5 py-0 h-5 gap-1 shrink-0 bg-violet-500/10 text-violet-700 border-violet-500/30 dark:text-violet-400 dark:border-violet-500/30 dark:bg-violet-500/10">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                Auto
-              </div>
-            )}
-            <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors text-xs cursor-pointer bg-secondary text-secondary-foreground hover:bg-secondary/80">
-              v2
-            </div>
-            <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors text-foreground uppercase text-xs bg-muted">
-              {ext}
-            </div>
-            <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors text-xs bg-muted text-muted-foreground">
-              {row.size}
-            </div>
-          </div>
+          {/* Badge indicator */}
+          {row.badge === "review" && (
+            <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 border-amber-500/30">
+              <TriangleAlert className="h-3 w-3" />
+              Review
+            </span>
+          )}
+          {row.badge === "auto" && (
+            <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-violet-500/10 text-violet-700 border-violet-500/30">
+              <Sparkles className="h-3 w-3" />
+              Auto
+            </span>
+          )}
         </div>
       </td>
 
       {/* Document Type */}
       <td className="p-4 align-middle">
         {row.docType ? (
-          <div className="flex items-center gap-1 flex-wrap">
-            <span>{row.docType}</span>
-            <div
-              className={cn(
-                "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0",
-                row.isRequired
-                  ? "bg-red-500/10 text-red-700 border-red-500/30"
-                  : "bg-blue-500/10 text-blue-700 border-blue-500/30"
-              )}
-            >
-              {row.isRequired ? "Required" : "Optional"}
-            </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-sm">{row.docType}</span>
+            {row.isRequired && (
+              <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
+                Required
+              </span>
+            )}
           </div>
-        ) : null}
+        ) : (
+          <span className="text-muted-foreground text-xs italic">—</span>
+        )}
       </td>
 
       {/* Category */}
       <td className="p-4 align-middle">
-        {catColors ? (
-          <div className="flex items-center gap-1.5">
+        {catColors && row.categoryTitle ? (
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium"
+            style={{ backgroundColor: catColors.bg, color: catColors.text }}
+          >
             <span
-              className="px-2 py-1 rounded text-xs font-medium inline-block"
-              style={{ backgroundColor: catColors.bg, color: catColors.text }}
-            >
-              {row.category}
-            </span>
-            <div
-              className="inline-flex items-center rounded-full border font-semibold transition-colors text-[10px] px-1.5 py-0 h-5 gap-1 bg-violet-500/10 text-violet-700 border-violet-500/30"
-              title="Auto-categorized (95% confidence)"
-            >
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-            </div>
-          </div>
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: catColors.text }}
+            />
+            {row.categoryTitle}
+          </span>
         ) : (
-          <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600">
+            <FileQuestion className="h-3 w-3" />
             Uncategorized
-          </div>
+          </span>
         )}
       </td>
 
-      {/* Tags (empty) */}
-      <td className="p-4 align-middle" />
-
       {/* Uploaded */}
-      <td className="p-4 align-middle text-muted-foreground">Apr 9, 2026</td>
+      <td className="p-4 align-middle text-muted-foreground text-sm">{row.date}</td>
 
       {/* Status */}
       <td className="p-4 align-middle">
-        <div className="flex items-center gap-2">
-          <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold bg-green-500/10 text-green-700 border-green-500/30">
-            Current
-          </div>
-          {row.statusCompleted && (
-            <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold bg-green-500/10 text-green-700 border-green-500/30">
-              Completed
-            </div>
-          )}
-        </div>
+        <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-green-500/10 text-green-700 border-green-500/30">
+          Current
+        </span>
       </td>
 
       {/* Actions */}
       <td className="p-4 align-middle text-right">
-        <div className="flex gap-1 justify-end">
-          <Button variant="ghost" size="sm" title="View file" className="h-9 px-3">
-            <Eye className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Button variant="ghost" size="sm" title="Download file" className="h-9 px-3">
-            <Download className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Button variant="ghost" size="sm" title="Change category" className="h-9 px-3">
-            <Tags className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          {row.category !== null && (
-            <Button variant="ghost" size="sm" title="Extract evidence" className="h-9 px-3">
-              <Wand className="h-4 w-4" aria-hidden="true" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <MoreHorizontal className="h-4 w-4" />
             </Button>
-          )}
-          <Button variant="ghost" size="sm" title="Delete document" className="h-9 px-3">
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem>
+              <Eye className="mr-2 h-4 w-4" />
+              View file
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <Download className="mr-2 h-4 w-4" />
+              Download
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <Tags className="mr-2 h-4 w-4" />
+              Change category
+            </DropdownMenuItem>
+            {!isUncategorized && (
+              <DropdownMenuItem>
+                <Wand className="mr-2 h-4 w-4" />
+                Extract evidence
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive focus:text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </td>
     </tr>
-  )
-}
-
-function TableView() {
-  return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-6 relative">
-      <div className="relative w-full overflow-auto">
-        <table className="w-full caption-bottom text-sm">
-          <thead className="[&_tr]:border-b">
-            <tr className="border-b transition-colors data-[state=selected]:bg-muted hover:bg-muted/50">
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Name
-              </th>
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Document Type
-              </th>
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Category
-              </th>
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Tags
-              </th>
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Uploaded
-              </th>
-              <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                Status
-              </th>
-              <th className="h-12 px-4 align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 text-right">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="[&_tr:last-child]:border-0">
-            {TABLE_ROWS.map((row, i) => (
-              <TableRowItem key={i} row={row} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   )
 }
 
@@ -1281,225 +826,238 @@ export function DataRoomPage() {
   const [activeNav, setActiveNav] = useState<"companies" | "assessments">(
     "companies"
   )
-  const [viewMode, setViewMode] = useState<"requirements" | "table">(
-    "requirements"
-  )
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
+
+  const filteredFiles = useMemo(() => {
+    if (categoryFilter === null) return ALL_FILES
+    if (categoryFilter === "uncategorized")
+      return ALL_FILES.filter((f) => f.categoryId === null)
+    return ALL_FILES.filter((f) => f.categoryId === categoryFilter)
+  }, [categoryFilter])
 
   return (
-    <div className={cn("min-h-screen bg-background text-foreground")}>
-      {/* ── Sticky Header ─────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-50 border-b bg-background shadow-sm">
-        <div className="flex items-center gap-2 px-3 sm:px-6 h-14">
-          {/* Left */}
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle navigation menu"
-            >
-              <Menu className="h-4 w-4" />
-            </Button>
+    <TooltipProvider>
+      <div className={cn("min-h-screen bg-background text-foreground")}>
+        {/* ── Sticky Header ─────────────────────────────────────────────── */}
+        <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-sm shadow-sm">
+          <div className="flex items-center gap-2 px-3 sm:px-6 h-14">
+            {/* Left */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label="Toggle navigation menu"
+              >
+                <Menu className="h-4 w-4" />
+              </Button>
 
-            <DragonflyLogo />
+              <DragonflyLogo />
 
-            <span className="font-bold text-sm tracking-widest uppercase text-foreground/70 select-none">
-              DILIGENCE
-            </span>
+              <kbd className="hidden sm:inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-mono">
+                <span>&#8984;</span>K
+              </kbd>
+            </div>
 
-            <kbd className="hidden sm:inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-mono">
-              <span>⌘</span>K
-            </kbd>
+            {/* Center: search */}
+            <div className="hidden sm:flex flex-1 max-w-sm mx-auto">
+              <div className="relative w-full">
+                <Search
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  placeholder="Search..."
+                  className="pl-8 h-8 text-sm"
+                  aria-label="Search"
+                />
+              </div>
+            </div>
+
+            {/* Right */}
+            <div className="flex items-center gap-2 ml-auto">
+              {/* Dark mode toggle */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setDarkMode(!darkMode)}
+                aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+
+              {/* Notification bell */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative h-8 w-8"
+                aria-label="Notifications (2 unread)"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute -top-0.5 -right-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground ring-2 ring-background">
+                  2
+                </span>
+              </Button>
+
+              <Separator orientation="vertical" className="h-6" />
+
+              {/* User dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-muted transition-colors">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold shrink-0">
+                      D
+                    </div>
+                    <span className="hidden sm:inline text-sm font-medium text-foreground">
+                      Diego
+                    </span>
+                    <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <div className="px-3 py-2">
+                    <p className="text-sm font-medium">Diego Burgos</p>
+                    <p className="text-xs text-muted-foreground">diego@dragonfly.com</p>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-destructive focus:text-destructive">
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
+        </header>
 
-          {/* Center: search */}
-          <div className="hidden sm:flex flex-1 max-w-sm mx-auto">
-            <div className="relative w-full">
-              <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                placeholder="Search..."
-                className="pl-8 h-8 text-sm"
-                aria-label="Search"
-              />
+        {/* ── Navigation bar ────────────────────────────────────────────── */}
+        <nav
+          className="hidden md:block border-b bg-background/95 backdrop-blur-sm sticky top-14 z-40"
+          aria-label="Main navigation"
+        >
+          <div className="mx-auto max-w-[1400px] px-6">
+            <div className="flex items-center gap-1 -mb-px">
+              {(
+                [
+                  { id: "companies", label: "Companies", icon: Building2, count: 3 },
+                  { id: "assessments", label: "Assessments", icon: ClipboardCheck, count: 2 },
+                ] as const
+              ).map((item) => {
+                const isActive = activeNav === item.id
+                const Icon = item.icon
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveNav(item.id as typeof activeNav)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cn(
+                      "relative flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors",
+                      "hover:text-foreground",
+                      isActive ? "text-foreground" : "text-muted-foreground"
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center justify-center rounded-full px-1.5 min-w-[20px] h-5 text-[10px] font-semibold tabular-nums",
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {item.count}
+                    </span>
+                    {isActive && (
+                      <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-primary" />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </nav>
+
+        {/* ── Page content ──────────────────────────────────────────────── */}
+        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6">
+          {/* Breadcrumb */}
+          <nav aria-label="Breadcrumb">
+            <ol className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <li>
+                <button className="hover:text-foreground transition-colors">
+                  Companies
+                </button>
+              </li>
+              <li aria-hidden="true">
+                <ChevronRight className="h-3.5 w-3.5" />
+              </li>
+              <li>
+                <button className="hover:text-foreground transition-colors">
+                  New Findings Company
+                </button>
+              </li>
+              <li aria-hidden="true">
+                <ChevronRight className="h-3.5 w-3.5" />
+              </li>
+              <li className="text-foreground font-medium" aria-current="page">
+                Data Room
+              </li>
+            </ol>
+          </nav>
+
+          {/* Page header + actions */}
+          <div className="mt-4 flex items-end justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                Data Room
+              </h1>
+              <p className="text-muted-foreground text-sm mt-0.5">
+                New Findings Company
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                Findings
+                <Badge variant="secondary" className="ml-0.5 text-[10px]">16</Badge>
+              </Button>
+
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                New Folder
+              </Button>
+
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4.433 22l-2.887-5 7.72-13.367L12.147 9z" fill="#4285F4" />
+                  <path d="M19.567 22H4.433l2.887-5h14.134z" fill="#34A853" />
+                  <path d="M9.266 3.633L12.147 9 7.32 17H1.853z" fill="#FBBC05" />
+                  <path d="M22.147 17H7.32l4.827-8.367 2.887 5z" fill="#EA4335" />
+                  <path d="M12.147 9l2.887-5.367 7.113 13.367H14.88z" fill="#EA4335" />
+                </svg>
+                Google Drive
+                <ChevronDown className="h-3.5 w-3.5 ml-0.5" aria-hidden="true" />
+              </Button>
+
+              <Button size="sm" className="gap-1.5">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Upload Files
+              </Button>
             </div>
           </div>
 
-          {/* Right */}
-          <div className="flex items-center gap-1 ml-auto">
-            {/* Theme toggle */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setDarkMode(!darkMode)}
-              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-            >
-              {darkMode ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
-
-            {/* Notification bell */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label="Notifications (2 unread)"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground">
-                2
-              </span>
-            </Button>
-
-            {/* User button */}
-            <button
-              className="flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-muted transition-colors"
-              aria-label="User menu"
-            >
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold shrink-0">
-                D
-              </div>
-              <span className="hidden sm:inline text-sm font-medium text-foreground">
-                Diego
-              </span>
-              <span className="hidden sm:inline-flex items-center rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-destructive/10 text-destructive border border-destructive/20">
-                admin
-              </span>
-            </button>
-
-            {/* Sign out */}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Sign out"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
+          {/* KPI Strip */}
+          <div className="mt-6">
+            <KpiStrip />
           </div>
-        </div>
-      </header>
 
-      {/* ── Navigation bar ────────────────────────────────────────────── */}
-      <nav
-        className="hidden md:block border-b py-2 px-6 bg-background"
-        aria-label="Main navigation"
-      >
-        <div className="flex justify-center">
-          <div className="inline-flex items-center gap-1 bg-card p-1.5 rounded-2xl border shadow-sm">
-            <Button
-              variant={activeNav === "companies" ? "secondary" : "ghost"}
-              size="sm"
-              className={cn(
-                "rounded-xl border min-h-10 gap-1.5 px-3",
-                activeNav === "companies"
-                  ? "border-border"
-                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent"
-              )}
-              onClick={() => setActiveNav("companies")}
-              aria-current={activeNav === "companies" ? "page" : undefined}
-            >
-              <Building2 className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline text-xs font-medium">Companies</span>
-            </Button>
-
-            <Button
-              variant={activeNav === "assessments" ? "secondary" : "ghost"}
-              size="sm"
-              className={cn(
-                "rounded-xl border min-h-10 gap-1.5 px-3",
-                activeNav === "assessments"
-                  ? "border-border"
-                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent"
-              )}
-              onClick={() => setActiveNav("assessments")}
-              aria-current={activeNav === "assessments" ? "page" : undefined}
-            >
-              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline text-xs font-medium">Assessments</span>
-            </Button>
-          </div>
-        </div>
-      </nav>
-
-      {/* ── Page content ──────────────────────────────────────────────── */}
-      <main className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6 space-y-6">
-        {/* Breadcrumb */}
-        <nav aria-label="Breadcrumb">
-          <ol className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <li>
-              <button className="hover:text-foreground transition-colors">
-                Companies
-              </button>
-            </li>
-            <li aria-hidden="true">
-              <ChevronRight className="h-3.5 w-3.5" />
-            </li>
-            <li>
-              <button className="hover:text-foreground transition-colors">
-                New Findings Company
-              </button>
-            </li>
-            <li aria-hidden="true">
-              <ChevronRight className="h-3.5 w-3.5" />
-            </li>
-            <li className="text-foreground font-medium" aria-current="page">
-              Data Room
-            </li>
-          </ol>
-        </nav>
-
-        {/* Page header */}
-        <div>
-          <h1 className="text-3xl font-bold tracking-wide uppercase text-foreground">
-            DATA ROOM
-          </h1>
-          <p className="text-muted-foreground mt-0.5">New Findings Company</p>
-        </div>
-
-        {/* Action row 1 */}
-        <div className="flex items-center justify-end gap-2 flex-wrap">
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-            Findings
-            <Badge variant="secondary" className="ml-0.5 text-[10px]">
-              16
-            </Badge>
-          </Button>
-
-          <div className="inline-flex items-center rounded-lg border border-border bg-muted/30 p-0.5 gap-0.5">
-            <Button
-              variant={viewMode === "requirements" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 px-2.5 text-xs rounded-md"
-              onClick={() => setViewMode("requirements")}
-              aria-pressed={viewMode === "requirements"}
-            >
-              Requirements
-            </Button>
-            <Button
-              variant={viewMode === "table" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 px-2.5 text-xs rounded-md"
-              onClick={() => setViewMode("table")}
-              aria-pressed={viewMode === "table"}
-            >
-              Table
-            </Button>
-          </div>
-        </div>
-
-        {/* Action row 2 */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          {/* Left side */}
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          {/* Search + Filter bar */}
+          <div className="mt-6 flex items-center gap-2">
+            <div className="relative flex-1 max-w-xs">
               <Search
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
                 aria-hidden="true"
@@ -1507,112 +1065,29 @@ export function DataRoomPage() {
               <Input
                 type="search"
                 placeholder="Search files..."
-                className="pl-9 h-8 w-48 sm:w-64 text-sm"
+                className="pl-9 h-8 text-sm"
                 aria-label="Search files"
               />
             </div>
-
             <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
               <Filter className="h-4 w-4" aria-hidden="true" />
               Filters
-              <Badge variant="secondary" className="ml-0.5 text-[10px]">
-                1
-              </Badge>
+              <Badge variant="secondary" className="ml-0.5 text-[10px]">1</Badge>
             </Button>
           </div>
 
-          {/* Right side */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <FolderPlus className="h-4 w-4" aria-hidden="true" />
-              New Folder
-            </Button>
-
-            {/* Google Drive button */}
-            <Button variant="outline" size="sm" className="gap-1.5">
-              {/* Google Drive SVG */}
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M4.433 22l-2.887-5 7.72-13.367L12.147 9z"
-                  fill="#4285F4"
-                />
-                <path
-                  d="M19.567 22H4.433l2.887-5h14.134z"
-                  fill="#34A853"
-                />
-                <path
-                  d="M9.266 3.633L12.147 9 7.32 17H1.853z"
-                  fill="#FBBC05"
-                />
-                <path
-                  d="M22.147 17H7.32l4.827-8.367 2.887 5z"
-                  fill="#EA4335"
-                />
-                <path
-                  d="M12.147 9l2.887-5.367 7.113 13.367H14.88z"
-                  fill="#EA4335"
-                />
-              </svg>
-              Google Drive
-              <ChevronDown className="h-3.5 w-3.5 ml-0.5" aria-hidden="true" />
-            </Button>
-
-            <Button size="sm" className="gap-1.5">
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Upload Files
-            </Button>
-          </div>
-        </div>
-
-        {/* Document Requirements progress block */}
-        <div className="rounded-lg border bg-card shadow-sm p-4">
-          <div className="flex items-start justify-between gap-4">
+          {/* Sidebar + Table */}
+          <div className="mt-4 flex gap-0 rounded-xl border bg-card/30 overflow-hidden">
+            <CategorySidebar
+              activeFilter={categoryFilter}
+              onSelect={setCategoryFilter}
+            />
             <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-semibold text-foreground">
-                Document Requirements
-              </h2>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                5 of 13 required documents uploaded
-              </p>
-              <div className="mt-3 h-2.5 w-full rounded-full bg-red-100 dark:bg-red-950/30 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-red-600 transition-all"
-                  style={{ width: "38%" }}
-                  role="progressbar"
-                  aria-valuenow={38}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="38% of required documents uploaded"
-                />
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <span className="text-3xl font-bold text-red-600" aria-hidden="true">
-                38%
-              </span>
+              <DocumentTable rows={filteredFiles} />
             </div>
           </div>
         </div>
-
-        {/* Category sections or Table view */}
-        {viewMode === "requirements" ? (
-          <section aria-label="Document categories">
-            <div className="space-y-3">
-              {CATEGORIES.map((cat) => (
-                <CategoryCard key={cat.id} category={cat} />
-              ))}
-              <UncategorizedCard />
-            </div>
-          </section>
-        ) : (
-          <TableView />
-        )}
-      </main>
-    </div>
+      </div>
+    </TooltipProvider>
   )
 }
