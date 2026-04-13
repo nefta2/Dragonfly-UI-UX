@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useCallback } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
@@ -17,8 +17,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
+import { toast } from "sonner"
 import {
   Menu,
   Search,
@@ -385,11 +389,11 @@ const UNCATEGORIZED_FILES: FileItem[] = [
   { name: "1772492947901-1.31.2025_CAP_table.xlsx", size: "23.29 KB", date: "Apr 9, 2026", badge: "auto" },
 ]
 
-// ─── Derived data helper ───────────────────────────────────────────────────
+// ─── Derived data helpers ──────────────────────────────────────────────────
 
-function flattenFiles(): FlatFileRow[] {
+function flattenFiles(cats: CategorySection[], uncatFiles: FileItem[]): FlatFileRow[] {
   const rows: FlatFileRow[] = []
-  for (const cat of CATEGORIES) {
+  for (const cat of cats) {
     for (const req of cat.requirements) {
       if (req.files) {
         for (const f of req.files) {
@@ -404,7 +408,7 @@ function flattenFiles(): FlatFileRow[] {
       }
     }
   }
-  for (const f of UNCATEGORIZED_FILES) {
+  for (const f of uncatFiles) {
     rows.push({
       ...f,
       docType: "",
@@ -416,9 +420,6 @@ function flattenFiles(): FlatFileRow[] {
   return rows
 }
 
-const ALL_FILES = flattenFiles()
-
-// Missing required requirements (the items a user still needs to upload)
 interface MissingRequirement {
   id: string
   name: string
@@ -426,9 +427,9 @@ interface MissingRequirement {
   categoryTitle: string
 }
 
-function deriveMissingRequired(): MissingRequirement[] {
+function deriveMissingRequired(cats: CategorySection[]): MissingRequirement[] {
   const rows: MissingRequirement[] = []
-  for (const cat of CATEGORIES) {
+  for (const cat of cats) {
     for (const req of cat.requirements) {
       if (req.type === "required" && req.status === "missing") {
         rows.push({
@@ -442,14 +443,6 @@ function deriveMissingRequired(): MissingRequirement[] {
   }
   return rows
 }
-
-const MISSING_REQUIRED = deriveMissingRequired()
-
-// ─── Computed KPI values ───────────────────────────────────────────────────
-
-const TOTAL_FILES = ALL_FILES.length
-const REVIEW_COUNT = ALL_FILES.filter((f) => f.badge === "review").length
-const UNCAT_COUNT = UNCATEGORIZED_FILES.length
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
@@ -527,9 +520,15 @@ function SegmentBar({ uploaded, missing, empty }: { uploaded: number; missing: n
 function CategorySidebar({
   activeFilter,
   onSelect,
+  categories,
+  totalFiles,
+  uncatCount,
 }: {
   activeFilter: string | null
   onSelect: (id: string | null) => void
+  categories: CategorySection[]
+  totalFiles: number
+  uncatCount: number
 }) {
   return (
     <aside className="w-[260px] shrink-0 border-r bg-card/50">
@@ -547,13 +546,13 @@ function CategorySidebar({
           >
             <Layers className="h-4 w-4 shrink-0" />
             <span className="flex-1 text-left">All Files</span>
-            <span className="text-xs tabular-nums text-muted-foreground">{TOTAL_FILES}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">{totalFiles}</span>
           </button>
 
           <Separator className="my-1.5" />
 
           {/* Category items */}
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isActive = activeFilter === cat.id
             const colors = CAT_COLORS[cat.title]
             const uploaded = cat.requirements.filter((r) => r.status === "uploaded").length
@@ -627,7 +626,7 @@ function CategorySidebar({
             <FileQuestion className="h-4 w-4 shrink-0" />
             <span className="flex-1 text-left">Uncategorized</span>
             <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
-              {UNCAT_COUNT}
+              {uncatCount}
             </Badge>
           </button>
         </div>
@@ -637,14 +636,34 @@ function CategorySidebar({
 
 // ─── KPI Strip ──────────────────────────────────────────────────────────────
 
-function KpiStrip() {
+function KpiStrip({
+  categories,
+  reviewCount,
+  uncatCount,
+}: {
+  categories: CategorySection[]
+  reviewCount: number
+  uncatCount: number
+}) {
+  const requiredTotal = categories.reduce(
+    (sum, cat) => sum + cat.requirements.filter((r) => r.type === "required").length,
+    0,
+  )
+  const requiredUploaded = categories.reduce(
+    (sum, cat) =>
+      sum + cat.requirements.filter((r) => r.type === "required" && r.status === "uploaded").length,
+    0,
+  )
+  const requiredMissing = requiredTotal - requiredUploaded
+  const overallPct = requiredTotal === 0 ? 100 : Math.round((requiredUploaded / requiredTotal) * 100)
+
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Overall Progress */}
       <div className="rounded-xl border bg-card p-4 flex items-center gap-4">
         <div className="relative flex items-center justify-center shrink-0">
-          <CircularProgress pct={38} size={48} />
-          <span className="absolute text-xs font-bold">38%</span>
+          <CircularProgress pct={overallPct} size={48} />
+          <span className="absolute text-xs font-bold">{overallPct}%</span>
         </div>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">Overall Progress</p>
@@ -659,11 +678,11 @@ function KpiStrip() {
           <AlertCircle className="h-4 w-4 text-red-500" />
         </div>
         <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-          5<span className="text-base font-normal text-muted-foreground"> / 13</span>
+          {requiredUploaded}<span className="text-base font-normal text-muted-foreground"> / {requiredTotal}</span>
         </p>
         <div className="mt-auto pt-1">
-          <SegmentBar uploaded={5} missing={8} empty={0} />
-          <p className="mt-1 text-[10px] text-red-500 font-medium">8 missing</p>
+          <SegmentBar uploaded={requiredUploaded} missing={requiredMissing} empty={0} />
+          <p className="mt-1 text-[10px] text-red-500 font-medium">{requiredMissing} missing</p>
         </div>
       </div>
 
@@ -673,7 +692,7 @@ function KpiStrip() {
           <p className="text-sm font-semibold text-foreground">Needs Review</p>
           <TriangleAlert className="h-4 w-4 text-amber-500" />
         </div>
-        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{REVIEW_COUNT}</p>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{reviewCount}</p>
         <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Documents awaiting review</p>
       </div>
 
@@ -683,7 +702,7 @@ function KpiStrip() {
           <p className="text-sm font-semibold text-foreground">Uncategorized</p>
           <FileQuestion className="h-4 w-4 text-amber-500" />
         </div>
-        <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{UNCAT_COUNT}</p>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{uncatCount}</p>
         <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Files need sorting</p>
       </div>
     </div>
@@ -781,9 +800,13 @@ function MissingRequirementsPanel({
 function DocumentTable({
   rows,
   visibleColumns,
+  categories,
+  onMoveFile,
 }: {
   rows: FlatFileRow[]
   visibleColumns: Set<ColumnId>
+  categories: CategorySection[]
+  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string) => void
 }) {
   const colCount = visibleColumns.size
   return (
@@ -814,7 +837,7 @@ function DocumentTable({
           </thead>
           <tbody className="[&_tr:last-child]:border-0">
             {rows.map((row, i) => (
-              <DocumentRow key={i} row={row} visibleColumns={visibleColumns} />
+              <DocumentRow key={i} row={row} visibleColumns={visibleColumns} categories={categories} onMoveFile={onMoveFile} />
             ))}
             {rows.length === 0 && (
               <tr>
@@ -830,10 +853,21 @@ function DocumentTable({
   )
 }
 
-function DocumentRow({ row, visibleColumns }: { row: FlatFileRow; visibleColumns: Set<ColumnId> }) {
+function DocumentRow({
+  row,
+  visibleColumns,
+  categories,
+  onMoveFile,
+}: {
+  row: FlatFileRow
+  visibleColumns: Set<ColumnId>
+  categories: CategorySection[]
+  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string) => void
+}) {
   const isUncategorized = row.categoryTitle === null
   const catColors = row.categoryTitle ? CAT_COLORS[row.categoryTitle] : null
   const ext = row.name.split(".").pop()?.toLowerCase() ?? ""
+  const currentCategoryId = row.categoryId ?? "uncategorized"
 
   return (
     <tr
@@ -957,10 +991,35 @@ function DocumentRow({ row, visibleColumns }: { row: FlatFileRow; visibleColumns
                 <Download className="mr-2 h-4 w-4" />
                 Download
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Tags className="mr-2 h-4 w-4" />
-                Change category
-              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Tags className="mr-2 h-4 w-4" />
+                  Change category
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-52">
+                  {categories.map((cat) => (
+                    <DropdownMenuItem
+                      key={cat.id}
+                      disabled={currentCategoryId === cat.id}
+                      onSelect={() => onMoveFile(row.name, currentCategoryId, cat.id)}
+                    >
+                      <span
+                        className="mr-2 h-2 w-2 rounded-full shrink-0 inline-block"
+                        style={{ backgroundColor: CAT_COLORS[cat.title]?.text ?? "#888" }}
+                      />
+                      {cat.title}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={currentCategoryId === "uncategorized"}
+                    onSelect={() => onMoveFile(row.name, currentCategoryId, "uncategorized")}
+                  >
+                    <FileQuestion className="mr-2 h-4 w-4 text-amber-500" />
+                    Uncategorized
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               {!isUncategorized && (
                 <DropdownMenuItem>
                   <Wand className="mr-2 h-4 w-4" />
@@ -993,6 +1052,11 @@ export function DataRoomPage() {
     () => new Set(DEFAULT_VISIBLE_COLUMNS)
   )
 
+  // ── File data lifted into state so moves re-render the UI ───────────────
+  const [categories, setCategories] = useState<CategorySection[]>(CATEGORIES)
+  const [uncategorizedFiles, setUncategorizedFiles] =
+    useState<FileItem[]>(UNCATEGORIZED_FILES)
+
   const toggleColumn = (id: ColumnId) => {
     setVisibleColumns((prev) => {
       const next = new Set(prev)
@@ -1002,12 +1066,121 @@ export function DataRoomPage() {
     })
   }
 
+  // Derived data (recomputes when categories / uncategorizedFiles change)
+  const allFiles = useMemo(
+    () => flattenFiles(categories, uncategorizedFiles),
+    [categories, uncategorizedFiles],
+  )
+  const missingRequired = useMemo(
+    () => deriveMissingRequired(categories),
+    [categories],
+  )
+  const totalFiles = allFiles.length
+  const reviewCount = useMemo(
+    () => allFiles.filter((f) => f.badge === "review").length,
+    [allFiles],
+  )
+  const uncatCount = uncategorizedFiles.length
+
   const filteredFiles = useMemo(() => {
-    if (categoryFilter === null) return ALL_FILES
+    if (categoryFilter === null) return allFiles
     if (categoryFilter === "uncategorized")
-      return ALL_FILES.filter((f) => f.categoryId === null)
-    return ALL_FILES.filter((f) => f.categoryId === categoryFilter)
-  }, [categoryFilter])
+      return allFiles.filter((f) => f.categoryId === null)
+    return allFiles.filter((f) => f.categoryId === categoryFilter)
+  }, [categoryFilter, allFiles])
+
+  // ── Move a file from one category (or "uncategorized") to another ───────
+  const moveFile = useCallback(
+    (fileName: string, fromCategoryId: string, toCategoryId: string) => {
+      if (fromCategoryId === toCategoryId) return
+
+      // Extract the file from its source
+      let movedFile: FileItem | null = null
+      let fromCategoryTitle = "Uncategorized"
+
+      if (fromCategoryId === "uncategorized") {
+        const found = uncategorizedFiles.find((f) => f.name === fileName)
+        if (!found) return
+        movedFile = found
+        setUncategorizedFiles((prev) => prev.filter((f) => f.name !== fileName))
+      } else {
+        const sourceCat = categories.find((c) => c.id === fromCategoryId)
+        if (!sourceCat) return
+        fromCategoryTitle = sourceCat.title
+        for (const req of sourceCat.requirements) {
+          const found = req.files?.find((f) => f.name === fileName)
+          if (found) {
+            movedFile = found
+            break
+          }
+        }
+        if (!movedFile) return
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.id !== fromCategoryId) return cat
+            return {
+              ...cat,
+              requirements: cat.requirements.map((req) => {
+                if (!req.files?.some((f) => f.name === fileName)) return req
+                const nextFiles = req.files.filter((f) => f.name !== fileName)
+                const willBeEmpty = nextFiles.length === 0
+                return {
+                  ...req,
+                  files: nextFiles,
+                  status:
+                    willBeEmpty && req.type === "required"
+                      ? "missing"
+                      : req.status,
+                }
+              }),
+            }
+          }),
+        )
+      }
+
+      if (!movedFile) return
+      const fileToMove = movedFile
+
+      // Insert into destination
+      let toCategoryTitle = "Uncategorized"
+      if (toCategoryId === "uncategorized") {
+        setUncategorizedFiles((prev) => [...prev, fileToMove])
+      } else {
+        const destCat = categories.find((c) => c.id === toCategoryId)
+        if (destCat) toCategoryTitle = destCat.title
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.id !== toCategoryId) return cat
+            const firstReq = cat.requirements[0]
+            if (!firstReq) return cat
+            return {
+              ...cat,
+              requirements: cat.requirements.map((req, idx) => {
+                if (idx !== 0) return req
+                const nextFiles = [...(req.files ?? []), fileToMove]
+                return {
+                  ...req,
+                  files: nextFiles,
+                  status: req.status === "missing" ? "uploaded" : req.status,
+                }
+              }),
+            }
+          }),
+        )
+      }
+
+      toast.success(
+        `Moved "${fileName}" from ${fromCategoryTitle} to ${toCategoryTitle}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => moveFile(fileName, toCategoryId, fromCategoryId),
+          },
+        },
+      )
+    },
+    [categories, uncategorizedFiles],
+  )
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -1226,7 +1399,11 @@ export function DataRoomPage() {
 
           {/* KPI Strip */}
           <div className="mt-5">
-            <KpiStrip />
+            <KpiStrip
+              categories={categories}
+              reviewCount={reviewCount}
+              uncatCount={uncatCount}
+            />
           </div>
 
           {/* Search + Filter bar */}
@@ -1283,19 +1460,27 @@ export function DataRoomPage() {
             <CategorySidebar
               activeFilter={categoryFilter}
               onSelect={setCategoryFilter}
+              categories={categories}
+              totalFiles={totalFiles}
+              uncatCount={uncatCount}
             />
             <div className="flex-1 min-w-0 p-4">
               {categoryFilter !== "uncategorized" && (
                 <MissingRequirementsPanel
                   items={
                     categoryFilter === null
-                      ? MISSING_REQUIRED
-                      : MISSING_REQUIRED.filter((r) => r.categoryId === categoryFilter)
+                      ? missingRequired
+                      : missingRequired.filter((r) => r.categoryId === categoryFilter)
                   }
                   showCategory={categoryFilter === null}
                 />
               )}
-              <DocumentTable rows={filteredFiles} visibleColumns={visibleColumns} />
+              <DocumentTable
+                rows={filteredFiles}
+                visibleColumns={visibleColumns}
+                categories={categories}
+                onMoveFile={moveFile}
+              />
             </div>
           </div>
         </div>
