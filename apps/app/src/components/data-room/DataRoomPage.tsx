@@ -47,7 +47,10 @@ import {
   Trash2,
   MoreHorizontal,
   AlertCircle,
+  Circle,
   Layers,
+  SlidersHorizontal,
+  Check,
 } from "lucide-react"
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -88,6 +91,21 @@ interface FlatFileRow {
   categoryId: string | null
   categoryTitle: string | null
 }
+
+type ColumnId = "name" | "docType" | "category" | "uploaded" | "status" | "actions"
+
+const COLUMN_DEFS: { id: ColumnId; label: string; locked?: boolean }[] = [
+  { id: "name", label: "Name", locked: true },
+  { id: "docType", label: "Document Type" },
+  { id: "category", label: "Category" },
+  { id: "uploaded", label: "Uploaded" },
+  { id: "status", label: "Status" },
+  { id: "actions", label: "Actions", locked: true },
+]
+
+const DEFAULT_VISIBLE_COLUMNS: Set<ColumnId> = new Set([
+  "name", "docType", "category", "uploaded", "status", "actions",
+])
 
 const CAT_COLORS: Record<string, { bg: string; text: string }> = {
   "Strategy & Market Research": { bg: "rgba(59, 130, 246, 0.125)", text: "rgb(59, 130, 246)" },
@@ -400,6 +418,33 @@ function flattenFiles(): FlatFileRow[] {
 
 const ALL_FILES = flattenFiles()
 
+// Missing required requirements (the items a user still needs to upload)
+interface MissingRequirement {
+  id: string
+  name: string
+  categoryId: string
+  categoryTitle: string
+}
+
+function deriveMissingRequired(): MissingRequirement[] {
+  const rows: MissingRequirement[] = []
+  for (const cat of CATEGORIES) {
+    for (const req of cat.requirements) {
+      if (req.type === "required" && req.status === "missing") {
+        rows.push({
+          id: req.id,
+          name: req.name,
+          categoryId: cat.id,
+          categoryTitle: cat.title,
+        })
+      }
+    }
+  }
+  return rows
+}
+
+const MISSING_REQUIRED = deriveMissingRequired()
+
 // ─── Computed KPI values ───────────────────────────────────────────────────
 
 const TOTAL_FILES = ALL_FILES.length
@@ -491,9 +536,10 @@ function CategorySidebar({
         <div className="p-3 space-y-0.5">
           {/* All Files */}
           <button
+            type="button"
             onClick={() => onSelect(null)}
             className={cn(
-              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
               activeFilter === null
                 ? "bg-primary/10 text-primary border-l-2 border-primary font-medium"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -521,9 +567,10 @@ function CategorySidebar({
             return (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => onSelect(cat.id)}
                 className={cn(
-                  "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                  "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer",
                   isActive
                     ? "bg-accent border-l-2 font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -568,9 +615,10 @@ function CategorySidebar({
 
           {/* Uncategorized */}
           <button
+            type="button"
             onClick={() => onSelect("uncategorized")}
             className={cn(
-              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
               activeFilter === "uncategorized"
                 ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -594,18 +642,18 @@ function KpiStrip() {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Overall Progress */}
       <div className="rounded-xl border bg-card p-4 flex items-center gap-4">
-        <div className="relative flex items-center justify-center">
+        <div className="relative flex items-center justify-center shrink-0">
           <CircularProgress pct={38} size={48} />
           <span className="absolute text-xs font-bold">38%</span>
         </div>
-        <div>
+        <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">Overall Progress</p>
           <p className="text-xs text-muted-foreground">Across all categories</p>
         </div>
       </div>
 
       {/* Required Documents */}
-      <div className="rounded-xl border bg-card p-4">
+      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-foreground">Required</p>
           <AlertCircle className="h-4 w-4 text-red-500" />
@@ -613,59 +661,164 @@ function KpiStrip() {
         <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
           5<span className="text-base font-normal text-muted-foreground"> / 13</span>
         </p>
-        <div className="mt-2">
+        <div className="mt-auto pt-1">
           <SegmentBar uploaded={5} missing={8} empty={0} />
+          <p className="mt-1 text-[10px] text-red-500 font-medium">8 missing</p>
         </div>
-        <p className="mt-1 text-[10px] text-red-500 font-medium">8 missing</p>
       </div>
 
       {/* Needs Review */}
-      <div className="rounded-xl border bg-card p-4">
+      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-foreground">Needs Review</p>
           <TriangleAlert className="h-4 w-4 text-amber-500" />
         </div>
         <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{REVIEW_COUNT}</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Documents awaiting review</p>
+        <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Documents awaiting review</p>
       </div>
 
       {/* Uncategorized */}
-      <div className="rounded-xl border bg-card p-4 border-amber-500/30">
+      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between border-amber-500/30">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-foreground">Uncategorized</p>
           <FileQuestion className="h-4 w-4 text-amber-500" />
         </div>
         <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{UNCAT_COUNT}</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Files need sorting</p>
+        <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Files need sorting</p>
       </div>
+    </div>
+  )
+}
+
+// ─── Missing Required Panel ─────────────────────────────────────────────────
+
+function MissingRequirementsPanel({
+  items,
+  showCategory,
+}: {
+  items: MissingRequirement[]
+  showCategory: boolean
+}) {
+  const [open, setOpen] = useState(true)
+  if (items.length === 0) return null
+
+  return (
+    <div className="rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden mb-4">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-red-500/10 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 text-left">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-500/15">
+            <AlertCircle className="h-4 w-4 text-red-600" aria-hidden="true" />
+          </div>
+          <div className="text-left">
+            <p className="text-sm font-semibold text-red-700">
+              {items.length} Required Document{items.length === 1 ? "" : "s"} Missing
+            </p>
+            <p className="text-xs text-red-600/80">
+              Click to toggle &middot; Upload these to complete the data room
+            </p>
+          </div>
+        </div>
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 text-red-600 transition-transform shrink-0",
+            !open && "-rotate-90"
+          )}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+      <div className="border-t border-red-500/20 bg-background/40">
+        <ul className="divide-y divide-red-500/10">
+          {items.map((item) => {
+            const colors = CAT_COLORS[item.categoryTitle]
+            return (
+              <li
+                key={`${item.categoryId}-${item.id}`}
+                className="flex items-center gap-3 px-4 py-2.5 hover:bg-red-500/[0.03] transition-colors"
+              >
+                <Circle className="h-4 w-4 text-red-500 shrink-0" aria-hidden="true" />
+                <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium text-foreground">
+                    {item.name}
+                  </span>
+                  <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
+                    Required
+                  </span>
+                  {showCategory && colors && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium"
+                      style={{ backgroundColor: colors.bg, color: colors.text }}
+                    >
+                      <span
+                        className="h-1 w-1 rounded-full"
+                        style={{ backgroundColor: colors.text }}
+                      />
+                      {item.categoryTitle}
+                    </span>
+                  )}
+                </div>
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 shrink-0">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  Upload
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      )}
     </div>
   )
 }
 
 // ─── Document Table ─────────────────────────────────────────────────────────
 
-function DocumentTable({ rows }: { rows: FlatFileRow[] }) {
+function DocumentTable({
+  rows,
+  visibleColumns,
+}: {
+  rows: FlatFileRow[]
+  visibleColumns: Set<ColumnId>
+}) {
+  const colCount = visibleColumns.size
   return (
     <div className="flex flex-col overflow-hidden">
       <div className="relative overflow-auto max-h-[600px]">
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm border-b">
             <tr>
-              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Name</th>
-              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Document Type</th>
-              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Category</th>
-              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Uploaded</th>
-              <th className="h-11 px-4 text-left font-medium text-muted-foreground">Status</th>
-              <th className="h-11 px-4 text-right font-medium text-muted-foreground">Actions</th>
+              {visibleColumns.has("name") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground w-[40%]">Name</th>
+              )}
+              {visibleColumns.has("docType") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Document Type</th>
+              )}
+              {visibleColumns.has("category") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Category</th>
+              )}
+              {visibleColumns.has("uploaded") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Uploaded</th>
+              )}
+              {visibleColumns.has("status") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground w-[80px]">Status</th>
+              )}
+              {visibleColumns.has("actions") && (
+                <th className="h-11 px-4 text-center font-medium text-muted-foreground w-[72px]">Actions</th>
+              )}
             </tr>
           </thead>
           <tbody className="[&_tr:last-child]:border-0">
             {rows.map((row, i) => (
-              <DocumentRow key={i} row={row} />
+              <DocumentRow key={i} row={row} visibleColumns={visibleColumns} />
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="p-12 text-center text-muted-foreground">
+                <td colSpan={colCount} className="p-12 text-center text-muted-foreground">
                   No files match the current filter.
                 </td>
               </tr>
@@ -677,7 +830,7 @@ function DocumentTable({ rows }: { rows: FlatFileRow[] }) {
   )
 }
 
-function DocumentRow({ row }: { row: FlatFileRow }) {
+function DocumentRow({ row, visibleColumns }: { row: FlatFileRow; visibleColumns: Set<ColumnId> }) {
   const isUncategorized = row.categoryTitle === null
   const catColors = row.categoryTitle ? CAT_COLORS[row.categoryTitle] : null
   const ext = row.name.split(".").pop()?.toLowerCase() ?? ""
@@ -692,11 +845,11 @@ function DocumentRow({ row }: { row: FlatFileRow }) {
       )}
     >
       {/* Name */}
-      <td className="p-4 align-middle">
-        <div className="flex items-center gap-3 min-w-0">
-          <FileIcon name={row.name} />
-          <div className="min-w-0 flex-1">
-            <TooltipProvider delayDuration={300}>
+      {visibleColumns.has("name") && (
+        <td className="p-4 align-middle">
+          <div className="flex items-center gap-3 min-w-0">
+            <FileIcon name={row.name} />
+            <div className="min-w-0 flex-1">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <p className="font-mono text-xs truncate max-w-[320px] text-foreground">
@@ -707,113 +860,122 @@ function DocumentRow({ row }: { row: FlatFileRow }) {
                   <p className="font-mono text-xs break-all">{row.name}</p>
                 </TooltipContent>
               </Tooltip>
-            </TooltipProvider>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              {ext.toUpperCase()} &middot; {row.size}
-            </p>
-          </div>
-          {/* Badge indicator */}
-          {row.badge === "review" && (
-            <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 border-amber-500/30">
-              <TriangleAlert className="h-3 w-3" />
-              Review
-            </span>
-          )}
-          {row.badge === "auto" && (
-            <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-violet-500/10 text-violet-700 border-violet-500/30">
-              <Sparkles className="h-3 w-3" />
-              Auto
-            </span>
-          )}
-        </div>
-      </td>
-
-      {/* Document Type */}
-      <td className="p-4 align-middle">
-        {row.docType ? (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm">{row.docType}</span>
-            {row.isRequired && (
-              <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
-                Required
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {ext.toUpperCase()} &middot; {row.size}
+              </p>
+            </div>
+            {row.badge === "review" && (
+              <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 border-amber-500/30">
+                <TriangleAlert className="h-3 w-3" />
+                Review
+              </span>
+            )}
+            {row.badge === "auto" && (
+              <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-violet-500/10 text-violet-700 border-violet-500/30">
+                <Sparkles className="h-3 w-3" />
+                Auto
               </span>
             )}
           </div>
-        ) : (
-          <span className="text-muted-foreground text-xs italic">—</span>
-        )}
-      </td>
+        </td>
+      )}
+
+      {/* Document Type */}
+      {visibleColumns.has("docType") && (
+        <td className="p-4 align-middle">
+          {row.docType ? (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-sm">{row.docType}</span>
+              {row.isRequired && (
+                <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
+                  Required
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-muted-foreground text-xs italic">—</span>
+          )}
+        </td>
+      )}
 
       {/* Category */}
-      <td className="p-4 align-middle">
-        {catColors && row.categoryTitle ? (
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium"
-            style={{ backgroundColor: catColors.bg, color: catColors.text }}
-          >
+      {visibleColumns.has("category") && (
+        <td className="p-4 align-middle">
+          {catColors && row.categoryTitle ? (
             <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: catColors.text }}
-            />
-            {row.categoryTitle}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600">
-            <FileQuestion className="h-3 w-3" />
-            Uncategorized
-          </span>
-        )}
-      </td>
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium"
+              style={{ backgroundColor: catColors.bg, color: catColors.text }}
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: catColors.text }}
+              />
+              {row.categoryTitle}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600">
+              <FileQuestion className="h-3 w-3" />
+              Uncategorized
+            </span>
+          )}
+        </td>
+      )}
 
       {/* Uploaded */}
-      <td className="p-4 align-middle text-muted-foreground text-sm">{row.date}</td>
+      {visibleColumns.has("uploaded") && (
+        <td className="p-4 align-middle text-muted-foreground text-sm whitespace-nowrap">{row.date}</td>
+      )}
 
       {/* Status */}
-      <td className="p-4 align-middle">
-        <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-green-500/10 text-green-700 border-green-500/30">
-          Current
-        </span>
-      </td>
+      {visibleColumns.has("status") && (
+        <td className="p-4 align-middle">
+          <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-green-500/10 text-green-700 border-green-500/30">
+            Current
+          </span>
+        </td>
+      )}
 
       {/* Actions */}
-      <td className="p-4 align-middle text-right">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem>
-              <Eye className="mr-2 h-4 w-4" />
-              View file
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <Download className="mr-2 h-4 w-4" />
-              Download
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <Tags className="mr-2 h-4 w-4" />
-              Change category
-            </DropdownMenuItem>
-            {!isUncategorized && (
+      {visibleColumns.has("actions") && (
+        <td className="p-4 align-middle text-center w-[72px]">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem>
-                <Wand className="mr-2 h-4 w-4" />
-                Extract evidence
+                <Eye className="mr-2 h-4 w-4" />
+                View file
               </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive focus:text-destructive">
-              <Trash2 className="mr-2 h-4 w-4" />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </td>
+              <DropdownMenuItem>
+                <Download className="mr-2 h-4 w-4" />
+                Download
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <Tags className="mr-2 h-4 w-4" />
+                Change category
+              </DropdownMenuItem>
+              {!isUncategorized && (
+                <DropdownMenuItem>
+                  <Wand className="mr-2 h-4 w-4" />
+                  Extract evidence
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive focus:text-destructive">
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </td>
+      )}
     </tr>
   )
 }
@@ -827,6 +989,18 @@ export function DataRoomPage() {
     "companies"
   )
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
+  const [visibleColumns, setVisibleColumns] = useState<Set<ColumnId>>(
+    () => new Set(DEFAULT_VISIBLE_COLUMNS)
+  )
+
+  const toggleColumn = (id: ColumnId) => {
+    setVisibleColumns((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   const filteredFiles = useMemo(() => {
     if (categoryFilter === null) return ALL_FILES
@@ -836,11 +1010,11 @@ export function DataRoomPage() {
   }, [categoryFilter])
 
   return (
-    <TooltipProvider>
+    <TooltipProvider delayDuration={300}>
       <div className={cn("min-h-screen bg-background text-foreground")}>
         {/* ── Sticky Header ─────────────────────────────────────────────── */}
         <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-sm shadow-sm">
-          <div className="flex items-center gap-2 px-3 sm:px-6 h-14">
+          <div className="mx-auto max-w-[1400px] flex items-center gap-2 px-4 sm:px-6 h-14">
             {/* Left */}
             <div className="flex items-center gap-2 shrink-0">
               <Button
@@ -1051,12 +1225,12 @@ export function DataRoomPage() {
           </div>
 
           {/* KPI Strip */}
-          <div className="mt-6">
+          <div className="mt-5">
             <KpiStrip />
           </div>
 
           {/* Search + Filter bar */}
-          <div className="mt-6 flex items-center gap-2">
+          <div className="mt-4 flex items-center gap-2">
             <div className="relative flex-1 max-w-xs">
               <Search
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
@@ -1074,6 +1248,34 @@ export function DataRoomPage() {
               Filters
               <Badge variant="secondary" className="ml-0.5 text-[10px]">1</Badge>
             </Button>
+
+            {/* Column visibility picker */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                  Columns
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                {COLUMN_DEFS.map((col) => (
+                  <DropdownMenuItem
+                    key={col.id}
+                    disabled={col.locked}
+                    onSelect={(e) => {
+                      e.preventDefault()
+                      if (!col.locked) toggleColumn(col.id)
+                    }}
+                    className="justify-between"
+                  >
+                    {col.label}
+                    {visibleColumns.has(col.id) && (
+                      <Check className="h-4 w-4 text-primary" />
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {/* Sidebar + Table */}
@@ -1082,8 +1284,18 @@ export function DataRoomPage() {
               activeFilter={categoryFilter}
               onSelect={setCategoryFilter}
             />
-            <div className="flex-1 min-w-0">
-              <DocumentTable rows={filteredFiles} />
+            <div className="flex-1 min-w-0 p-4">
+              {categoryFilter !== "uncategorized" && (
+                <MissingRequirementsPanel
+                  items={
+                    categoryFilter === null
+                      ? MISSING_REQUIRED
+                      : MISSING_REQUIRED.filter((r) => r.categoryId === categoryFilter)
+                  }
+                  showCategory={categoryFilter === null}
+                />
+              )}
+              <DocumentTable rows={filteredFiles} visibleColumns={visibleColumns} />
             </div>
           </div>
         </div>
