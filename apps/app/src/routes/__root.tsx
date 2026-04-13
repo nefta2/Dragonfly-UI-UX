@@ -2,26 +2,17 @@ import { ClerkProvider } from "@clerk/tanstack-react-start"
 import {
   HeadContent,
   Scripts,
-  createRootRouteWithContext,
+  createRootRoute,
 } from "@tanstack/react-router"
-import { createServerFn } from "@tanstack/react-start"
 import { Toaster } from "@workspace/ui/components/sonner"
 
 import appCss from "@workspace/ui/globals.css?url"
 
-const fetchClerkPublishableKey = createServerFn({ method: "GET" }).handler(
-  () => {
-    return process.env.CLERK_PUBLISHABLE_KEY ?? ""
-  }
-)
+// Clerk publishable key is client-safe; empty triggers keyless mode in dev
+const CLERK_PUBLISHABLE_KEY =
+  (import.meta.env?.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) ?? ""
 
-export const Route = createRootRouteWithContext<{
-  clerkPublishableKey: string
-}>()({
-  beforeLoad: async () => {
-    const clerkPublishableKey = await fetchClerkPublishableKey()
-    return { clerkPublishableKey }
-  },
+export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -34,9 +25,8 @@ export const Route = createRootRouteWithContext<{
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
-  const { clerkPublishableKey } = Route.useRouteContext()
   return (
-    <ClerkProvider publishableKey={clerkPublishableKey}>
+    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
       <html lang="en">
         <head>
           <HeadContent />
