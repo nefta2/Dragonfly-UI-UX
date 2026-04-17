@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useCallback } from "react"
+import React, { useState, useMemo, useCallback, type DragEvent } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
@@ -22,6 +22,12 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog"
 import { toast } from "sonner"
 import {
   Menu,
@@ -47,7 +53,6 @@ import {
   Eye,
   Download,
   Tags,
-  Wand,
   Trash2,
   MoreHorizontal,
   AlertCircle,
@@ -55,15 +60,24 @@ import {
   Layers,
   SlidersHorizontal,
   Check,
+  GripVertical,
 } from "lucide-react"
 
 // ─── Types ─────────────────────────────────────────────────────────────────
+
+interface Finding {
+  id: string
+  title: string
+  excerpt: string
+  severity: "info" | "warning" | "critical"
+}
 
 interface FileItem {
   name: string
   size: string
   date: string
   badge: "auto" | "review"
+  findings?: Finding[]
 }
 
 interface RequirementItem {
@@ -90,25 +104,26 @@ interface FlatFileRow {
   size: string
   date: string
   badge: "auto" | "review"
+  findings?: Finding[]
   docType: string
   isRequired: boolean
   categoryId: string | null
   categoryTitle: string | null
 }
 
-type ColumnId = "name" | "docType" | "category" | "uploaded" | "status" | "actions"
+type ColumnId = "name" | "docType" | "category" | "uploaded" | "requirement" | "actions"
 
 const COLUMN_DEFS: { id: ColumnId; label: string; locked?: boolean }[] = [
   { id: "name", label: "Name", locked: true },
   { id: "docType", label: "Document Type" },
   { id: "category", label: "Category" },
   { id: "uploaded", label: "Uploaded" },
-  { id: "status", label: "Status" },
+  { id: "requirement", label: "Requirement" },
   { id: "actions", label: "Actions", locked: true },
 ]
 
 const DEFAULT_VISIBLE_COLUMNS: Set<ColumnId> = new Set([
-  "name", "docType", "category", "uploaded", "status", "actions",
+  "name", "docType", "category", "uploaded", "requirement", "actions",
 ])
 
 const CAT_COLORS: Record<string, { bg: string; text: string }> = {
@@ -118,6 +133,7 @@ const CAT_COLORS: Record<string, { bg: string; text: string }> = {
   Interviews: { bg: "rgba(99, 102, 241, 0.125)", text: "rgb(99, 102, 241)" },
   Operations: { bg: "rgba(139, 92, 246, 0.125)", text: "rgb(139, 92, 246)" },
   "Product & Technology": { bg: "rgba(236, 72, 153, 0.125)", text: "rgb(236, 72, 153)" },
+  Access: { bg: "rgba(107, 114, 128, 0.125)", text: "rgb(107, 114, 128)" },
 }
 
 // ─── Mock Data ──────────────────────────────────────────────────────────────
@@ -136,7 +152,11 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 1,
         files: [
-          { name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf", size: "3.02 MB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493067650-BGL___DRAFT_Management_Presentation__Sep-25__2025.09.25__vF.pdf", size: "3.02 MB", date: "Apr 9, 2026", badge: "auto", findings: [
+            { id: "f1", title: "Revenue growth projection", excerpt: "Projected 34% YoY revenue growth based on current pipeline and contract renewals.", severity: "info" },
+            { id: "f2", title: "Market expansion opportunity", excerpt: "Management identifies 3 untapped verticals representing $45M TAM.", severity: "info" },
+            { id: "f3", title: "Draft watermark present", excerpt: "Document still marked as DRAFT — may need final version before close.", severity: "warning" },
+          ] },
         ],
       },
       {
@@ -146,9 +166,14 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 6,
         files: [
-          { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", size: "239.8 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", size: "239.8 KB", date: "Apr 9, 2026", badge: "auto", findings: [
+            { id: "f4", title: "Key differentiator identified", excerpt: "Proprietary NLP engine processes claims 4x faster than nearest competitor.", severity: "info" },
+            { id: "f5", title: "Competitor pricing gap", excerpt: "ClinIntell pricing is 20-30% below enterprise competitors with comparable features.", severity: "info" },
+          ] },
           { name: "1772501897516-ClinIntell_Competitors__1_.docx", size: "24.98 KB", date: "Apr 9, 2026", badge: "auto" },
-          { name: "1772493048028-ClinIntell_Competitors.docx", size: "25.48 KB", date: "Apr 9, 2026", badge: "auto" },
+          { name: "1772493048028-ClinIntell_Competitors.docx", size: "25.48 KB", date: "Apr 9, 2026", badge: "auto", findings: [
+            { id: "f6", title: "Outdated competitor data", excerpt: "Market share figures reference 2023 data — should be updated before due diligence.", severity: "warning" },
+          ] },
           { name: "1773174289685-Jan26_ClinIntell_Differentiators.pdf", size: "239.8 KB", date: "Apr 9, 2026", badge: "auto" },
           { name: "1772501897516-ClinIntell_Competitors__1_.docx", size: "24.98 KB", date: "Apr 9, 2026", badge: "auto" },
           { name: "1772493048028-ClinIntell_Competitors.docx", size: "25.48 KB", date: "Apr 9, 2026", badge: "auto" },
@@ -184,7 +209,12 @@ const CATEGORIES: CategorySection[] = [
         status: "uploaded",
         fileCount: 2,
         files: [
-          { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", size: "157.08 KB", date: "Apr 9, 2026", badge: "review" },
+          { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", size: "157.08 KB", date: "Apr 9, 2026", badge: "review", findings: [
+            { id: "f7", title: "Revenue concentration risk", excerpt: "Top 3 clients account for 68% of total revenue — high concentration risk.", severity: "critical" },
+            { id: "f8", title: "Gross margin trend", excerpt: "Gross margin improved from 62% to 71% over 12 months, driven by automation.", severity: "info" },
+            { id: "f9", title: "Unusual expense spike", excerpt: "Q3 SG&A jumped 40% QoQ — appears to be one-time legal and consulting fees.", severity: "warning" },
+            { id: "f10", title: "EBITDA margin healthy", excerpt: "Adjusted EBITDA margin at 28%, above industry median of 22%.", severity: "info" },
+          ] },
           { name: "1772493246525-ClinIntell_P_L_Monthly_-_December_31__2024.xlsx", size: "157.08 KB", date: "Apr 9, 2026", badge: "review" },
         ],
       },
@@ -522,17 +552,80 @@ function CategorySidebar({
   onSelect,
   categories,
   totalFiles,
+  reviewCount,
   uncatCount,
+  onMoveFile,
+  isDragging,
+  dropTarget,
+  onDropTargetChange,
 }: {
   activeFilter: string | null
   onSelect: (id: string | null) => void
   categories: CategorySection[]
   totalFiles: number
+  reviewCount: number
   uncatCount: number
+  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
+  isDragging: boolean
+  dropTarget: string | null
+  onDropTargetChange: (id: string | null) => void
 }) {
+  const [expandedCatId, setExpandedCatId] = useState<string | null>(null)
+  const hoverTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleDragOver = (e: DragEvent<HTMLElement>, targetId: string) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    onDropTargetChange(targetId)
+  }
+
+  const handleCatDragEnter = (catId: string) => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    hoverTimerRef.current = setTimeout(() => setExpandedCatId(catId), 300)
+  }
+
+  const handleCatDragLeave = (e: DragEvent<HTMLElement>, catId: string) => {
+    const related = e.relatedTarget as Node | null
+    const container = e.currentTarget
+    if (related && container.contains(related)) return
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    if (expandedCatId === catId) setExpandedCatId(null)
+    onDropTargetChange(null)
+  }
+
+  const handleDragLeave = () => onDropTargetChange(null)
+
+  const handleDrop = (e: DragEvent<HTMLElement>, targetId: string, reqId?: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onDropTargetChange(null)
+    setExpandedCatId(null)
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    const fileName = e.dataTransfer.getData("text/x-filename")
+    const fromId = e.dataTransfer.getData("text/x-category-id")
+    if (!fileName || (fromId === targetId && !reqId)) return
+    onMoveFile(fileName, fromId, targetId, reqId)
+  }
+
+  // Collapse expanded category when drag ends
+  React.useEffect(() => {
+    if (!isDragging) {
+      setExpandedCatId(null)
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    }
+  }, [isDragging])
+
   return (
-    <aside className="w-[260px] shrink-0 border-r bg-card/50">
+    <aside className={cn("w-[260px] shrink-0 border-r bg-card/50 transition-colors", isDragging && "bg-primary/[0.03]")}>
         <div className="p-3 space-y-0.5">
+          {/* Drop hint banner */}
+          {isDragging && (
+            <div className="flex items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-2 mb-1 animate-pulse">
+              <Upload className="h-3.5 w-3.5 text-primary shrink-0" />
+              <p className="text-xs text-primary font-medium">Drop here to change category</p>
+            </div>
+          )}
+
           {/* All Files */}
           <button
             type="button"
@@ -554,6 +647,8 @@ function CategorySidebar({
           {/* Category items */}
           {categories.map((cat) => {
             const isActive = activeFilter === cat.id
+            const isDrop = dropTarget === cat.id
+            const isExpanded = isDragging && expandedCatId === cat.id
             const colors = CAT_COLORS[cat.title]
             const uploaded = cat.requirements.filter((r) => r.status === "uploaded").length
             const missing = cat.requirements.filter((r) => r.status === "missing").length
@@ -564,63 +659,151 @@ function CategorySidebar({
             )
 
             return (
-              <button
+              <div
                 key={cat.id}
-                type="button"
-                onClick={() => onSelect(cat.id)}
+                onDragOver={(e) => handleDragOver(e, cat.id)}
+                onDragEnter={() => handleCatDragEnter(cat.id)}
+                onDragLeave={(e) => handleCatDragLeave(e, cat.id)}
+                onDrop={(e) => handleDrop(e, cat.id)}
                 className={cn(
-                  "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer",
-                  isActive
-                    ? "bg-accent border-l-2 font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  "rounded-lg transition-all",
+                  isDrop && !isExpanded && "ring-2 ring-primary bg-primary/10 scale-[1.02]",
+                  isDragging && !isDrop && !isExpanded && "border border-dashed border-primary/30",
+                  isExpanded && "ring-2 ring-primary/50 bg-primary/5",
                 )}
-                style={isActive && colors ? { borderColor: colors.text } : undefined}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: colors?.text ?? "#888" }}
-                    />
-                    <span className="truncate">{cat.title}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {cat.missingCount !== undefined && cat.missingCount > 0 && (
-                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
-                        {cat.missingCount}
+                <button
+                  type="button"
+                  onClick={() => onSelect(cat.id)}
+                  className={cn(
+                    "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer",
+                    isActive
+                      ? "bg-accent border-l-2 font-medium text-foreground"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+                  )}
+                  style={isActive && colors ? { borderColor: colors.text } : undefined}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: colors?.text ?? "#888" }}
+                      />
+                      <span className="truncate">{cat.title}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {cat.missingCount !== undefined && cat.missingCount > 0 && (
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
+                          {cat.missingCount}
+                        </span>
+                      )}
+                      {cat.isComplete && (
+                        <CircleCheck className="h-4 w-4 text-green-500" />
+                      )}
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {fileCount}
                       </span>
-                    )}
-                    {cat.isComplete && (
-                      <CircleCheck className="h-4 w-4 text-green-500" />
-                    )}
-                    <span className="text-xs tabular-nums text-muted-foreground">
-                      {fileCount}
-                    </span>
+                    </div>
                   </div>
-                </div>
 
-                {/* Segment bar */}
-                <div className="mt-2">
-                  <SegmentBar uploaded={uploaded} missing={missing} empty={empty} />
-                </div>
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  {cat.requiredLabel}
-                </p>
-              </button>
+                  {!isExpanded && (
+                    <>
+                      <div className="mt-2">
+                        <SegmentBar uploaded={uploaded} missing={missing} empty={empty} />
+                      </div>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {cat.requiredLabel}
+                      </p>
+                    </>
+                  )}
+                </button>
+
+                {/* Expanded requirement slots during drag */}
+                {isExpanded && (
+                  <div className="px-2 pb-2 space-y-1">
+                    {cat.requirements.map((req) => {
+                      const isReqDrop = dropTarget === `${cat.id}:${req.id}`
+                      return (
+                        <div
+                          key={req.id}
+                          onDragOver={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            e.dataTransfer.dropEffect = "move"
+                            onDropTargetChange(`${cat.id}:${req.id}`)
+                          }}
+                          onDragLeave={(e) => {
+                            e.stopPropagation()
+                            onDropTargetChange(cat.id)
+                          }}
+                          onDrop={(e) => handleDrop(e, cat.id, req.id)}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-all border border-dashed",
+                            isReqDrop
+                              ? "border-primary bg-primary/10 ring-1 ring-primary/50 scale-[1.02]"
+                              : "border-muted-foreground/20 hover:border-primary/40",
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            <span className="truncate text-foreground">{req.name}</span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className={cn(
+                              "rounded-full px-1.5 py-0 text-[9px] font-semibold border",
+                              req.type === "required"
+                                ? "bg-red-500/10 text-red-700 border-red-500/30"
+                                : "bg-muted text-muted-foreground border-transparent",
+                            )}>
+                              {req.type === "required" ? "Req" : "Opt"}
+                            </span>
+                            <span className="text-[9px] tabular-nums text-muted-foreground">
+                              {req.files?.length ?? 0}
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             )
           })}
 
           <Separator className="my-1.5" />
 
+          {/* Needs Review */}
+          <button
+            type="button"
+            onClick={() => onSelect(activeFilter === "review" ? null : "review")}
+            className={cn(
+              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
+              activeFilter === "review"
+                ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
+          >
+            <TriangleAlert className="h-4 w-4 shrink-0" />
+            <span className="flex-1 text-left">Needs Review</span>
+            <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
+              {reviewCount}
+            </Badge>
+          </button>
+
           {/* Uncategorized */}
           <button
             type="button"
-            onClick={() => onSelect("uncategorized")}
+            onClick={() => onSelect(activeFilter === "uncategorized" ? null : "uncategorized")}
+            onDragOver={(e) => handleDragOver(e, "uncategorized")}
+            onDragLeave={handleDragLeave}
+            onDrop={(e) => handleDrop(e, "uncategorized")}
             className={cn(
               "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
               activeFilter === "uncategorized"
                 ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+              dropTarget === "uncategorized" && "ring-2 ring-amber-500 bg-amber-500/10 scale-[1.02]",
+              isDragging && dropTarget !== "uncategorized" && "border border-dashed border-primary/30",
             )}
           >
             <FileQuestion className="h-4 w-4 shrink-0" />
@@ -638,12 +821,24 @@ function CategorySidebar({
 
 function KpiStrip({
   categories,
+  totalFiles,
+  totalFindings,
+  filesWithFindings,
   reviewCount,
   uncatCount,
+  activeFilter,
+  onFilter,
+  onOpenAllFindings,
 }: {
   categories: CategorySection[]
+  totalFiles: number
+  totalFindings: number
+  filesWithFindings: number
   reviewCount: number
   uncatCount: number
+  activeFilter: string | null
+  onFilter: (id: string | null) => void
+  onOpenAllFindings: () => void
 }) {
   const requiredTotal = categories.reduce(
     (sum, cat) => sum + cat.requirements.filter((r) => r.type === "required").length,
@@ -654,7 +849,6 @@ function KpiStrip({
       sum + cat.requirements.filter((r) => r.type === "required" && r.status === "uploaded").length,
     0,
   )
-  const requiredMissing = requiredTotal - requiredUploaded
   const overallPct = requiredTotal === 0 ? 100 : Math.round((requiredUploaded / requiredTotal) * 100)
 
   return (
@@ -671,40 +865,57 @@ function KpiStrip({
         </div>
       </div>
 
-      {/* Required Documents */}
-      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-foreground">Required</p>
-          <AlertCircle className="h-4 w-4 text-red-500" />
-        </div>
-        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-          {requiredUploaded}<span className="text-base font-normal text-muted-foreground"> / {requiredTotal}</span>
-        </p>
-        <div className="mt-auto pt-1">
-          <SegmentBar uploaded={requiredUploaded} missing={requiredMissing} empty={0} />
-          <p className="mt-1 text-[10px] text-red-500 font-medium">{requiredMissing} missing</p>
-        </div>
-      </div>
-
       {/* Needs Review */}
-      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between">
+      <button
+        type="button"
+        onClick={() => onFilter(activeFilter === "review" ? null : "review")}
+        className={cn(
+          "rounded-xl border bg-card p-4 flex flex-col justify-between text-left cursor-pointer transition-colors hover:bg-accent/50",
+          activeFilter === "review" && "ring-2 ring-amber-500 border-amber-500/50",
+        )}
+      >
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-foreground">Needs Review</p>
           <TriangleAlert className="h-4 w-4 text-amber-500" />
         </div>
         <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{reviewCount}</p>
         <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Documents awaiting review</p>
-      </div>
+      </button>
 
       {/* Uncategorized */}
-      <div className="rounded-xl border bg-card p-4 flex flex-col justify-between border-amber-500/30">
+      <button
+        type="button"
+        onClick={() => onFilter(activeFilter === "uncategorized" ? null : "uncategorized")}
+        className={cn(
+          "rounded-xl border bg-card p-4 flex flex-col justify-between text-left cursor-pointer transition-colors hover:bg-accent/50 border-amber-500/30",
+          activeFilter === "uncategorized" && "ring-2 ring-amber-500",
+        )}
+      >
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-foreground">Uncategorized</p>
           <FileQuestion className="h-4 w-4 text-amber-500" />
         </div>
         <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{uncatCount}</p>
         <p className="mt-auto pt-1 text-[10px] text-muted-foreground">Files need sorting</p>
-      </div>
+      </button>
+
+      {/* Data Room Insights */}
+      <button
+        type="button"
+        onClick={onOpenAllFindings}
+        className="rounded-xl border bg-card p-4 flex flex-col justify-between text-left cursor-pointer transition-colors hover:bg-accent/50"
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-foreground">Insights</p>
+          <Sparkles className="h-4 w-4 text-violet-500" />
+        </div>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+          {totalFindings}<span className="text-base font-normal text-muted-foreground"> findings</span>
+        </p>
+        <p className="mt-auto pt-1 text-[10px] text-muted-foreground">
+          Across {filesWithFindings} of {totalFiles} files
+        </p>
+      </button>
     </div>
   )
 }
@@ -802,42 +1013,63 @@ function DocumentTable({
   visibleColumns,
   categories,
   onMoveFile,
+  onToggleRequirement,
+  onOpenFindings,
+  draggedFile,
+  onDraggedFileChange,
+  dropTarget,
 }: {
   rows: FlatFileRow[]
   visibleColumns: Set<ColumnId>
   categories: CategorySection[]
-  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string) => void
+  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
+  onToggleRequirement: (fileName: string, categoryId: string | null) => void
+  onOpenFindings: (row: FlatFileRow) => void
+  draggedFile: string | null
+  onDraggedFileChange: (fileName: string | null) => void
+  dropTarget: string | null
 }) {
   const colCount = visibleColumns.size
   return (
     <div className="flex flex-col overflow-hidden">
-      <div className="relative overflow-auto max-h-[600px]">
+      <div className="relative overflow-y-auto overflow-x-hidden max-h-[600px]">
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm border-b">
             <tr>
               {visibleColumns.has("name") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground w-[40%]">Name</th>
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Name</th>
               )}
               {visibleColumns.has("docType") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Document Type</th>
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Document Type</th>
               )}
               {visibleColumns.has("category") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Category</th>
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Category</th>
               )}
               {visibleColumns.has("uploaded") && (
                 <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Uploaded</th>
               )}
-              {visibleColumns.has("status") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground w-[80px]">Status</th>
+              {visibleColumns.has("requirement") && (
+                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Requirement</th>
               )}
               {visibleColumns.has("actions") && (
-                <th className="h-11 px-4 text-center font-medium text-muted-foreground w-[72px]">Actions</th>
+                <th className="h-11 px-3 text-center font-medium text-muted-foreground whitespace-nowrap">Actions</th>
               )}
             </tr>
           </thead>
           <tbody className="[&_tr:last-child]:border-0">
             {rows.map((row, i) => (
-              <DocumentRow key={i} row={row} visibleColumns={visibleColumns} categories={categories} onMoveFile={onMoveFile} />
+              <DocumentRow
+                key={i}
+                row={row}
+                visibleColumns={visibleColumns}
+                categories={categories}
+                onMoveFile={onMoveFile}
+                onToggleRequirement={onToggleRequirement}
+                onOpenFindings={onOpenFindings}
+                isDragging={draggedFile === row.name}
+                onDraggedFileChange={onDraggedFileChange}
+                dropTarget={dropTarget}
+              />
             ))}
             {rows.length === 0 && (
               <tr>
@@ -858,23 +1090,57 @@ function DocumentRow({
   visibleColumns,
   categories,
   onMoveFile,
+  onToggleRequirement,
+  onOpenFindings,
+  isDragging,
+  onDraggedFileChange,
+  dropTarget,
 }: {
   row: FlatFileRow
   visibleColumns: Set<ColumnId>
   categories: CategorySection[]
-  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string) => void
+  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
+  onToggleRequirement: (fileName: string, categoryId: string | null) => void
+  onOpenFindings: (row: FlatFileRow) => void
+  isDragging: boolean
+  onDraggedFileChange: (fileName: string | null) => void
+  dropTarget: string | null
 }) {
   const isUncategorized = row.categoryTitle === null
   const catColors = row.categoryTitle ? CAT_COLORS[row.categoryTitle] : null
   const ext = row.name.split(".").pop()?.toLowerCase() ?? ""
   const currentCategoryId = row.categoryId ?? "uncategorized"
 
+  // Resolve the category tag to show: preview target while dragging, or current
+  const previewCat = isDragging && dropTarget && dropTarget !== currentCategoryId
+    ? categories.find((c) => c.id === dropTarget)
+    : null
+  const showCatTitle = previewCat ? previewCat.title : row.categoryTitle
+  const showCatColors = previewCat
+    ? CAT_COLORS[previewCat.title] ?? null
+    : catColors
+  const showUncategorized = isDragging && dropTarget === "uncategorized" && currentCategoryId !== "uncategorized"
+  const isPreview = previewCat !== null || showUncategorized
+
+  const handleDragStart = (e: DragEvent<HTMLTableRowElement>) => {
+    e.dataTransfer.setData("text/x-filename", row.name)
+    e.dataTransfer.setData("text/x-category-id", currentCategoryId)
+    e.dataTransfer.effectAllowed = "move"
+    onDraggedFileChange(row.name)
+  }
+
+  const handleDragEnd = () => onDraggedFileChange(null)
+
   return (
     <tr
+      draggable
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
       className={cn(
-        "border-b transition-colors group cursor-pointer",
+        "border-b transition-colors group cursor-grab active:cursor-grabbing",
         "hover:bg-muted/40",
-        isUncategorized && "bg-amber-500/[0.03]",
+        isDragging && "opacity-50",
+        isUncategorized && !isDragging && "bg-amber-500/[0.03]",
         row.isRequired && "border-l-2 border-l-red-500"
       )}
     >
@@ -882,6 +1148,7 @@ function DocumentRow({
       {visibleColumns.has("name") && (
         <td className="p-4 align-middle">
           <div className="flex items-center gap-3 min-w-0">
+            <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" aria-hidden="true" />
             <FileIcon name={row.name} />
             <div className="min-w-0 flex-1">
               <Tooltip>
@@ -898,17 +1165,15 @@ function DocumentRow({
                 {ext.toUpperCase()} &middot; {row.size}
               </p>
             </div>
-            {row.badge === "review" && (
-              <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 border-amber-500/30">
-                <TriangleAlert className="h-3 w-3" />
-                Review
-              </span>
-            )}
-            {row.badge === "auto" && (
-              <span className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-violet-500/10 text-violet-700 border-violet-500/30">
+            {row.findings && row.findings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenFindings(row)}
+                className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium cursor-pointer transition-colors bg-violet-500/10 text-violet-700 border-violet-500/30 hover:bg-violet-500/20"
+              >
                 <Sparkles className="h-3 w-3" />
-                Auto
-              </span>
+                Findings
+              </button>
             )}
           </div>
         </td>
@@ -918,14 +1183,7 @@ function DocumentRow({
       {visibleColumns.has("docType") && (
         <td className="p-4 align-middle">
           {row.docType ? (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-sm">{row.docType}</span>
-              {row.isRequired && (
-                <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
-                  Required
-                </span>
-              )}
-            </div>
+            <span className="text-sm">{row.docType}</span>
           ) : (
             <span className="text-muted-foreground text-xs italic">—</span>
           )}
@@ -935,16 +1193,27 @@ function DocumentRow({
       {/* Category */}
       {visibleColumns.has("category") && (
         <td className="p-4 align-middle">
-          {catColors && row.categoryTitle ? (
+          {showUncategorized ? (
+            <span className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600",
+              isPreview && "ring-2 ring-primary/50 animate-pulse",
+            )}>
+              <FileQuestion className="h-3 w-3" />
+              Uncategorized
+            </span>
+          ) : showCatColors && showCatTitle ? (
             <span
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium"
-              style={{ backgroundColor: catColors.bg, color: catColors.text }}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+                isPreview && "ring-2 ring-primary/50 scale-105",
+              )}
+              style={{ backgroundColor: showCatColors.bg, color: showCatColors.text }}
             >
               <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: catColors.text }}
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: showCatColors.text }}
               />
-              {row.categoryTitle}
+              {showCatTitle}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600">
@@ -960,12 +1229,21 @@ function DocumentRow({
         <td className="p-4 align-middle text-muted-foreground text-sm whitespace-nowrap">{row.date}</td>
       )}
 
-      {/* Status */}
-      {visibleColumns.has("status") && (
+      {/* Requirement */}
+      {visibleColumns.has("requirement") && (
         <td className="p-4 align-middle">
-          <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-green-500/10 text-green-700 border-green-500/30">
-            Current
-          </span>
+          <button
+            type="button"
+            onClick={() => onToggleRequirement(row.name, row.categoryId)}
+            className={cn(
+              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors",
+              row.isRequired
+                ? "bg-red-500/10 text-red-700 border-red-500/30 hover:bg-red-500/20"
+                : "bg-muted text-muted-foreground hover:bg-muted/80",
+            )}
+          >
+            {row.isRequired ? "Required" : "Optional"}
+          </button>
         </td>
       )}
 
@@ -1020,12 +1298,6 @@ function DocumentRow({
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              {!isUncategorized && (
-                <DropdownMenuItem>
-                  <Wand className="mr-2 h-4 w-4" />
-                  Extract evidence
-                </DropdownMenuItem>
-              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive focus:text-destructive">
                 <Trash2 className="mr-2 h-4 w-4" />
@@ -1057,6 +1329,14 @@ export function DataRoomPage() {
   const [uncategorizedFiles, setUncategorizedFiles] =
     useState<FileItem[]>(UNCATEGORIZED_FILES)
 
+  // ── Drag-and-drop state (shared between sidebar + table) ────────────────
+  const [draggedFile, setDraggedFile] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
+
+  // ── Findings modal state ────────────────────────────────────────────────
+  const [findingsRow, setFindingsRow] = useState<FlatFileRow | null>(null)
+  const [allFindingsOpen, setAllFindingsOpen] = useState(false)
+
   const toggleColumn = (id: ColumnId) => {
     setVisibleColumns((prev) => {
       const next = new Set(prev)
@@ -1081,18 +1361,28 @@ export function DataRoomPage() {
     [allFiles],
   )
   const uncatCount = uncategorizedFiles.length
+  const totalFindings = useMemo(
+    () => allFiles.reduce((sum, f) => sum + (f.findings?.length ?? 0), 0),
+    [allFiles],
+  )
+  const filesWithFindings = useMemo(
+    () => allFiles.filter((f) => f.findings && f.findings.length > 0).length,
+    [allFiles],
+  )
 
   const filteredFiles = useMemo(() => {
     if (categoryFilter === null) return allFiles
     if (categoryFilter === "uncategorized")
       return allFiles.filter((f) => f.categoryId === null)
+    if (categoryFilter === "review")
+      return allFiles.filter((f) => f.badge === "review")
     return allFiles.filter((f) => f.categoryId === categoryFilter)
   }, [categoryFilter, allFiles])
 
   // ── Move a file from one category (or "uncategorized") to another ───────
   const moveFile = useCallback(
-    (fileName: string, fromCategoryId: string, toCategoryId: string) => {
-      if (fromCategoryId === toCategoryId) return
+    (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => {
+      if (fromCategoryId === toCategoryId && !targetReqId) return
 
       // Extract the file from its source
       let movedFile: FileItem | null = null
@@ -1151,12 +1441,14 @@ export function DataRoomPage() {
         setCategories((prev) =>
           prev.map((cat) => {
             if (cat.id !== toCategoryId) return cat
-            const firstReq = cat.requirements[0]
-            if (!firstReq) return cat
+            const targetIdx = targetReqId
+              ? cat.requirements.findIndex((r) => r.id === targetReqId)
+              : 0
+            if (targetIdx < 0 || !cat.requirements[targetIdx]) return cat
             return {
               ...cat,
               requirements: cat.requirements.map((req, idx) => {
-                if (idx !== 0) return req
+                if (idx !== targetIdx) return req
                 const nextFiles = [...(req.files ?? []), fileToMove]
                 return {
                   ...req,
@@ -1182,12 +1474,35 @@ export function DataRoomPage() {
     [categories, uncategorizedFiles],
   )
 
+  // ── Toggle a file's requirement type between required and optional ──────
+  const toggleRequirement = useCallback(
+    (fileName: string, categoryId: string | null) => {
+      if (!categoryId) return
+      setCategories((prev) =>
+        prev.map((cat) => {
+          if (cat.id !== categoryId) return cat
+          return {
+            ...cat,
+            requirements: cat.requirements.map((req) => {
+              if (!req.files?.some((f) => f.name === fileName)) return req
+              return {
+                ...req,
+                type: req.type === "required" ? "optional" : "required",
+              }
+            }),
+          }
+        }),
+      )
+    },
+    [],
+  )
+
   return (
     <TooltipProvider delayDuration={300}>
       <div className={cn("min-h-screen bg-background text-foreground")}>
         {/* ── Sticky Header ─────────────────────────────────────────────── */}
         <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-sm shadow-sm">
-          <div className="mx-auto max-w-[1400px] flex items-center gap-2 px-4 sm:px-6 h-14">
+          <div className="mx-auto max-w-[1600px] flex items-center gap-2 px-3 sm:px-4 h-14">
             {/* Left */}
             <div className="flex items-center gap-2 shrink-0">
               <Button
@@ -1285,7 +1600,7 @@ export function DataRoomPage() {
           className="hidden md:block border-b bg-background/95 backdrop-blur-sm sticky top-14 z-40"
           aria-label="Main navigation"
         >
-          <div className="mx-auto max-w-[1400px] px-6">
+          <div className="mx-auto max-w-[1600px] px-3 sm:px-4">
             <div className="flex items-center gap-1 -mb-px">
               {(
                 [
@@ -1329,7 +1644,7 @@ export function DataRoomPage() {
         </nav>
 
         {/* ── Page content ──────────────────────────────────────────────── */}
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6">
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-4 py-6">
           {/* Breadcrumb */}
           <nav aria-label="Breadcrumb">
             <ol className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -1370,7 +1685,6 @@ export function DataRoomPage() {
               <Button variant="outline" size="sm" className="gap-1.5">
                 <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                 Findings
-                <Badge variant="secondary" className="ml-0.5 text-[10px]">16</Badge>
               </Button>
 
               <Button variant="outline" size="sm" className="gap-1.5">
@@ -1401,8 +1715,14 @@ export function DataRoomPage() {
           <div className="mt-5">
             <KpiStrip
               categories={categories}
+              totalFiles={totalFiles}
+              totalFindings={totalFindings}
+              filesWithFindings={filesWithFindings}
               reviewCount={reviewCount}
               uncatCount={uncatCount}
+              activeFilter={categoryFilter}
+              onFilter={setCategoryFilter}
+              onOpenAllFindings={() => setAllFindingsOpen(true)}
             />
           </div>
 
@@ -1462,7 +1782,12 @@ export function DataRoomPage() {
               onSelect={setCategoryFilter}
               categories={categories}
               totalFiles={totalFiles}
+              reviewCount={reviewCount}
               uncatCount={uncatCount}
+              onMoveFile={moveFile}
+              isDragging={draggedFile !== null}
+              dropTarget={dropTarget}
+              onDropTargetChange={setDropTarget}
             />
             <div className="flex-1 min-w-0 p-4">
               {categoryFilter !== "uncategorized" && (
@@ -1480,11 +1805,107 @@ export function DataRoomPage() {
                 visibleColumns={visibleColumns}
                 categories={categories}
                 onMoveFile={moveFile}
+                onToggleRequirement={toggleRequirement}
+                onOpenFindings={setFindingsRow}
+                draggedFile={draggedFile}
+                onDraggedFileChange={setDraggedFile}
+                dropTarget={dropTarget}
               />
             </div>
           </div>
         </div>
       </div>
+
+      {/* Findings Modal */}
+      <Dialog open={findingsRow !== null} onOpenChange={(open) => !open && setFindingsRow(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              Findings
+            </DialogTitle>
+            {findingsRow && (
+              <p className="text-xs text-muted-foreground font-mono truncate">
+                {findingsRow.name}
+              </p>
+            )}
+          </DialogHeader>
+          {findingsRow?.findings && findingsRow.findings.length > 0 ? (
+            <ul className="space-y-3 mt-2">
+              {findingsRow.findings.map((f) => {
+                const sev = {
+                  info: { bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-700", label: "Info" },
+                  warning: { bg: "bg-amber-500/10", border: "border-amber-500/30", text: "text-amber-700", label: "Warning" },
+                  critical: { bg: "bg-red-500/10", border: "border-red-500/30", text: "text-red-700", label: "Critical" },
+                }[f.severity]
+                return (
+                  <li key={f.id} className="rounded-lg border p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-foreground">{f.title}</p>
+                      <span className={cn(
+                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0",
+                        sev.bg, sev.border, sev.text,
+                      )}>
+                        {sev.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{f.excerpt}</p>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground py-4 text-center">No findings for this file.</p>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* All Findings Modal */}
+      <Dialog open={allFindingsOpen} onOpenChange={setAllFindingsOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              All Findings
+            </DialogTitle>
+            <p className="text-xs text-muted-foreground">
+              {totalFindings} findings across {filesWithFindings} files
+            </p>
+          </DialogHeader>
+          <div className="mt-2 space-y-4">
+            {allFiles
+              .filter((f) => f.findings && f.findings.length > 0)
+              .map((file) => (
+                <div key={file.name} className="space-y-2">
+                  <p className="text-xs font-mono text-muted-foreground truncate">{file.name}</p>
+                  <ul className="space-y-2">
+                    {file.findings!.map((f) => {
+                      const sev = {
+                        info: { bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-700", label: "Info" },
+                        warning: { bg: "bg-amber-500/10", border: "border-amber-500/30", text: "text-amber-700", label: "Warning" },
+                        critical: { bg: "bg-red-500/10", border: "border-red-500/30", text: "text-red-700", label: "Critical" },
+                      }[f.severity]
+                      return (
+                        <li key={f.id} className="rounded-lg border p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-foreground">{f.title}</p>
+                            <span className={cn(
+                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0",
+                              sev.bg, sev.border, sev.text,
+                            )}>
+                              {sev.label}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground leading-relaxed">{f.excerpt}</p>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </TooltipProvider>
   )
 }
