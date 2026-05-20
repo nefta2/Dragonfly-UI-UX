@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useMemo, useCallback, type DragEvent } from "react"
+import { useState, useMemo, useCallback, useRef, type DragEvent } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
@@ -17,9 +17,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 import {
@@ -28,6 +25,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import {
+  Collapsible,
+  CollapsibleContent,
+} from "@workspace/ui/components/collapsible"
 import { toast } from "sonner"
 import {
   Menu,
@@ -50,17 +51,16 @@ import {
   CircleCheck,
   FileQuestion,
   Filter,
-  Eye,
-  Download,
-  Tags,
-  Trash2,
-  MoreHorizontal,
-  AlertCircle,
   Circle,
-  Layers,
-  SlidersHorizontal,
   Check,
   GripVertical,
+  Wand,
+  Trash2,
+  History,
+  Share2,
+  Shield,
+  ExternalLink,
+  Eye,
 } from "lucide-react"
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ interface FileItem {
 interface RequirementItem {
   id: string
   name: string
-  type: "required" | "optional"
+  type: "required" | "optional" | "other"
   status: "uploaded" | "missing" | "empty"
   fileCount?: number
   files?: FileItem[]
@@ -109,31 +109,6 @@ interface FlatFileRow {
   isRequired: boolean
   categoryId: string | null
   categoryTitle: string | null
-}
-
-type ColumnId = "name" | "docType" | "category" | "uploaded" | "requirement" | "actions"
-
-const COLUMN_DEFS: { id: ColumnId; label: string; locked?: boolean }[] = [
-  { id: "name", label: "Name", locked: true },
-  { id: "docType", label: "Document Type" },
-  { id: "category", label: "Category" },
-  { id: "uploaded", label: "Uploaded" },
-  { id: "requirement", label: "Requirement" },
-  { id: "actions", label: "Actions", locked: true },
-]
-
-const DEFAULT_VISIBLE_COLUMNS: Set<ColumnId> = new Set([
-  "name", "docType", "category", "uploaded", "requirement", "actions",
-])
-
-const CAT_COLORS: Record<string, { bg: string; text: string }> = {
-  "Strategy & Market Research": { bg: "rgba(59, 130, 246, 0.125)", text: "rgb(59, 130, 246)" },
-  "Sales & Marketing": { bg: "rgba(245, 158, 11, 0.125)", text: "rgb(245, 158, 11)" },
-  Finance: { bg: "rgba(16, 185, 129, 0.125)", text: "rgb(16, 185, 129)" },
-  Interviews: { bg: "rgba(99, 102, 241, 0.125)", text: "rgb(99, 102, 241)" },
-  Operations: { bg: "rgba(139, 92, 246, 0.125)", text: "rgb(139, 92, 246)" },
-  "Product & Technology": { bg: "rgba(236, 72, 153, 0.125)", text: "rgb(236, 72, 153)" },
-  Access: { bg: "rgba(107, 114, 128, 0.125)", text: "rgb(107, 114, 128)" },
 }
 
 // ─── Mock Data ──────────────────────────────────────────────────────────────
@@ -450,30 +425,6 @@ function flattenFiles(cats: CategorySection[], uncatFiles: FileItem[]): FlatFile
   return rows
 }
 
-interface MissingRequirement {
-  id: string
-  name: string
-  categoryId: string
-  categoryTitle: string
-}
-
-function deriveMissingRequired(cats: CategorySection[]): MissingRequirement[] {
-  const rows: MissingRequirement[] = []
-  for (const cat of cats) {
-    for (const req of cat.requirements) {
-      if (req.type === "required" && req.status === "missing") {
-        rows.push({
-          id: req.id,
-          name: req.name,
-          categoryId: cat.id,
-          categoryTitle: cat.title,
-        })
-      }
-    }
-  }
-  return rows
-}
-
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
 function DragonflyLogo() {
@@ -486,12 +437,21 @@ function DragonflyLogo() {
   )
 }
 
-function CircularProgress({ pct, size = 44 }: { pct: number; size?: number }) {
+function CircularProgress({
+  pct,
+  size = 44,
+  colorClass,
+}: {
+  pct: number
+  size?: number
+  colorClass?: string
+}) {
   const r = (size - 6) / 2
   const circumference = 2 * Math.PI * r
   const dashArray = (pct / 100) * circumference
   const color =
-    pct === 100 ? "stroke-green-500" : pct >= 50 ? "stroke-amber-500" : "stroke-red-500"
+    colorClass ??
+    (pct === 100 ? "stroke-green-500" : pct >= 50 ? "stroke-amber-500" : "stroke-red-500")
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
       <circle
@@ -527,300 +487,10 @@ function FileIcon({ name }: { name: string }) {
   return <FileText className="h-4 w-4 text-blue-500 shrink-0" />
 }
 
-function SegmentBar({ uploaded, missing, empty }: { uploaded: number; missing: number; empty: number }) {
-  const total = uploaded + missing + empty
-  if (total === 0) return <div className="h-1 w-full rounded-full bg-muted" />
-  return (
-    <div className="flex h-1 w-full gap-px rounded-full overflow-hidden">
-      {uploaded > 0 && (
-        <div className="bg-green-500 rounded-full" style={{ flex: uploaded }} />
-      )}
-      {missing > 0 && (
-        <div className="bg-red-500 rounded-full" style={{ flex: missing }} />
-      )}
-      {empty > 0 && (
-        <div className="bg-muted rounded-full" style={{ flex: empty }} />
-      )}
-    </div>
-  )
-}
-
-// ─── Sidebar ────────────────────────────────────────────────────────────────
-
-function CategorySidebar({
-  activeFilter,
-  onSelect,
-  categories,
-  totalFiles,
-  reviewCount,
-  uncatCount,
-  onMoveFile,
-  isDragging,
-  dropTarget,
-  onDropTargetChange,
-}: {
-  activeFilter: string | null
-  onSelect: (id: string | null) => void
-  categories: CategorySection[]
-  totalFiles: number
-  reviewCount: number
-  uncatCount: number
-  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
-  isDragging: boolean
-  dropTarget: string | null
-  onDropTargetChange: (id: string | null) => void
-}) {
-  const [expandedCatId, setExpandedCatId] = useState<string | null>(null)
-  const hoverTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const handleDragOver = (e: DragEvent<HTMLElement>, targetId: string) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = "move"
-    onDropTargetChange(targetId)
-  }
-
-  const handleCatDragEnter = (catId: string) => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-    hoverTimerRef.current = setTimeout(() => setExpandedCatId(catId), 300)
-  }
-
-  const handleCatDragLeave = (e: DragEvent<HTMLElement>, catId: string) => {
-    const related = e.relatedTarget as Node | null
-    const container = e.currentTarget
-    if (related && container.contains(related)) return
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-    if (expandedCatId === catId) setExpandedCatId(null)
-    onDropTargetChange(null)
-  }
-
-  const handleDragLeave = () => onDropTargetChange(null)
-
-  const handleDrop = (e: DragEvent<HTMLElement>, targetId: string, reqId?: string) => {
-    e.preventDefault()
-    e.stopPropagation()
-    onDropTargetChange(null)
-    setExpandedCatId(null)
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-    const fileName = e.dataTransfer.getData("text/x-filename")
-    const fromId = e.dataTransfer.getData("text/x-category-id")
-    if (!fileName || (fromId === targetId && !reqId)) return
-    onMoveFile(fileName, fromId, targetId, reqId)
-  }
-
-  // Collapse expanded category when drag ends
-  React.useEffect(() => {
-    if (!isDragging) {
-      setExpandedCatId(null)
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-    }
-  }, [isDragging])
-
-  return (
-    <aside className={cn("w-[260px] shrink-0 border-r bg-card/50 transition-colors", isDragging && "bg-primary/[0.03]")}>
-        <div className="p-3 space-y-0.5">
-          {/* Drop hint banner */}
-          {isDragging && (
-            <div className="flex items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-2 mb-1 animate-pulse">
-              <Upload className="h-3.5 w-3.5 text-primary shrink-0" />
-              <p className="text-xs text-primary font-medium">Drop here to change category</p>
-            </div>
-          )}
-
-          {/* All Files */}
-          <button
-            type="button"
-            onClick={() => onSelect(null)}
-            className={cn(
-              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-              activeFilter === null
-                ? "bg-primary/10 text-primary border-l-2 border-primary font-medium"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            )}
-          >
-            <Layers className="h-4 w-4 shrink-0" />
-            <span className="flex-1 text-left">All Files</span>
-            <span className="text-xs tabular-nums text-muted-foreground">{totalFiles}</span>
-          </button>
-
-          <Separator className="my-1.5" />
-
-          {/* Category items */}
-          {categories.map((cat) => {
-            const isActive = activeFilter === cat.id
-            const isDrop = dropTarget === cat.id
-            const isExpanded = isDragging && expandedCatId === cat.id
-            const colors = CAT_COLORS[cat.title]
-            const uploaded = cat.requirements.filter((r) => r.status === "uploaded").length
-            const missing = cat.requirements.filter((r) => r.status === "missing").length
-            const empty = cat.requirements.filter((r) => r.status === "empty").length
-            const fileCount = cat.requirements.reduce(
-              (sum, r) => sum + (r.files?.length ?? 0),
-              0
-            )
-
-            return (
-              <div
-                key={cat.id}
-                onDragOver={(e) => handleDragOver(e, cat.id)}
-                onDragEnter={() => handleCatDragEnter(cat.id)}
-                onDragLeave={(e) => handleCatDragLeave(e, cat.id)}
-                onDrop={(e) => handleDrop(e, cat.id)}
-                className={cn(
-                  "rounded-lg transition-all",
-                  isDrop && !isExpanded && "ring-2 ring-primary bg-primary/10 scale-[1.02]",
-                  isDragging && !isDrop && !isExpanded && "border border-dashed border-primary/30",
-                  isExpanded && "ring-2 ring-primary/50 bg-primary/5",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelect(cat.id)}
-                  className={cn(
-                    "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer",
-                    isActive
-                      ? "bg-accent border-l-2 font-medium text-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                  )}
-                  style={isActive && colors ? { borderColor: colors.text } : undefined}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: colors?.text ?? "#888" }}
-                      />
-                      <span className="truncate">{cat.title}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {cat.missingCount !== undefined && cat.missingCount > 0 && (
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
-                          {cat.missingCount}
-                        </span>
-                      )}
-                      {cat.isComplete && (
-                        <CircleCheck className="h-4 w-4 text-green-500" />
-                      )}
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {fileCount}
-                      </span>
-                    </div>
-                  </div>
-
-                  {!isExpanded && (
-                    <>
-                      <div className="mt-2">
-                        <SegmentBar uploaded={uploaded} missing={missing} empty={empty} />
-                      </div>
-                      <p className="mt-1 text-[10px] text-muted-foreground">
-                        {cat.requiredLabel}
-                      </p>
-                    </>
-                  )}
-                </button>
-
-                {/* Expanded requirement slots during drag */}
-                {isExpanded && (
-                  <div className="px-2 pb-2 space-y-1">
-                    {cat.requirements.map((req) => {
-                      const isReqDrop = dropTarget === `${cat.id}:${req.id}`
-                      return (
-                        <div
-                          key={req.id}
-                          onDragOver={(e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            e.dataTransfer.dropEffect = "move"
-                            onDropTargetChange(`${cat.id}:${req.id}`)
-                          }}
-                          onDragLeave={(e) => {
-                            e.stopPropagation()
-                            onDropTargetChange(cat.id)
-                          }}
-                          onDrop={(e) => handleDrop(e, cat.id, req.id)}
-                          className={cn(
-                            "flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-all border border-dashed",
-                            isReqDrop
-                              ? "border-primary bg-primary/10 ring-1 ring-primary/50 scale-[1.02]"
-                              : "border-muted-foreground/20 hover:border-primary/40",
-                          )}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
-                            <span className="truncate text-foreground">{req.name}</span>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className={cn(
-                              "rounded-full px-1.5 py-0 text-[9px] font-semibold border",
-                              req.type === "required"
-                                ? "bg-red-500/10 text-red-700 border-red-500/30"
-                                : "bg-muted text-muted-foreground border-transparent",
-                            )}>
-                              {req.type === "required" ? "Req" : "Opt"}
-                            </span>
-                            <span className="text-[9px] tabular-nums text-muted-foreground">
-                              {req.files?.length ?? 0}
-                            </span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-
-          <Separator className="my-1.5" />
-
-          {/* Needs Review */}
-          <button
-            type="button"
-            onClick={() => onSelect(activeFilter === "review" ? null : "review")}
-            className={cn(
-              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-              activeFilter === "review"
-                ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            )}
-          >
-            <TriangleAlert className="h-4 w-4 shrink-0" />
-            <span className="flex-1 text-left">Needs Review</span>
-            <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
-              {reviewCount}
-            </Badge>
-          </button>
-
-          {/* Uncategorized */}
-          <button
-            type="button"
-            onClick={() => onSelect(activeFilter === "uncategorized" ? null : "uncategorized")}
-            onDragOver={(e) => handleDragOver(e, "uncategorized")}
-            onDragLeave={handleDragLeave}
-            onDrop={(e) => handleDrop(e, "uncategorized")}
-            className={cn(
-              "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-              activeFilter === "uncategorized"
-                ? "bg-amber-500/10 text-amber-700 border-l-2 border-amber-500 font-medium"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-              dropTarget === "uncategorized" && "ring-2 ring-amber-500 bg-amber-500/10 scale-[1.02]",
-              isDragging && dropTarget !== "uncategorized" && "border border-dashed border-primary/30",
-            )}
-          >
-            <FileQuestion className="h-4 w-4 shrink-0" />
-            <span className="flex-1 text-left">Uncategorized</span>
-            <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
-              {uncatCount}
-            </Badge>
-          </button>
-        </div>
-    </aside>
-  )
-}
-
 // ─── KPI Strip ──────────────────────────────────────────────────────────────
 
 function KpiStrip({
-  categories,
+  overallPct,
   totalFiles,
   totalFindings,
   filesWithFindings,
@@ -828,9 +498,9 @@ function KpiStrip({
   uncatCount,
   activeFilter,
   onFilter,
-  onOpenAllFindings,
+  onNavigateToFindings,
 }: {
-  categories: CategorySection[]
+  overallPct: number
   totalFiles: number
   totalFindings: number
   filesWithFindings: number
@@ -838,19 +508,8 @@ function KpiStrip({
   uncatCount: number
   activeFilter: string | null
   onFilter: (id: string | null) => void
-  onOpenAllFindings: () => void
+  onNavigateToFindings: () => void
 }) {
-  const requiredTotal = categories.reduce(
-    (sum, cat) => sum + cat.requirements.filter((r) => r.type === "required").length,
-    0,
-  )
-  const requiredUploaded = categories.reduce(
-    (sum, cat) =>
-      sum + cat.requirements.filter((r) => r.type === "required" && r.status === "uploaded").length,
-    0,
-  )
-  const overallPct = requiredTotal === 0 ? 100 : Math.round((requiredUploaded / requiredTotal) * 100)
-
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Overall Progress */}
@@ -902,7 +561,7 @@ function KpiStrip({
       {/* Data Room Insights */}
       <button
         type="button"
-        onClick={onOpenAllFindings}
+        onClick={onNavigateToFindings}
         className="rounded-xl border bg-card p-4 flex flex-col justify-between text-left cursor-pointer transition-colors hover:bg-accent/50"
       >
         <div className="flex items-center justify-between">
@@ -920,394 +579,581 @@ function KpiStrip({
   )
 }
 
-// ─── Missing Required Panel ─────────────────────────────────────────────────
+// ─── Requirement / Optional toggle pill ─────────────────────────────────────
 
-function MissingRequirementsPanel({
-  items,
-  showCategory,
+function ReqTypeToggle({
+  type,
+  onClick,
+  disabled,
 }: {
-  items: MissingRequirement[]
-  showCategory: boolean
+  type: "required" | "optional"
+  onClick?: () => void
+  disabled?: boolean
 }) {
-  const [open, setOpen] = useState(true)
-  if (items.length === 0) return null
-
+  const isReq = type === "required"
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden mb-4">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-red-500/10 transition-colors cursor-pointer"
-      >
-        <div className="flex items-center gap-2.5 text-left">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-500/15">
-            <AlertCircle className="h-4 w-4 text-red-600" aria-hidden="true" />
-          </div>
-          <div className="text-left">
-            <p className="text-sm font-semibold text-red-700">
-              {items.length} Required Document{items.length === 1 ? "" : "s"} Missing
-            </p>
-            <p className="text-xs text-red-600/80">
-              Click to toggle &middot; Upload these to complete the data room
-            </p>
-          </div>
-        </div>
-        <ChevronDown
-          className={cn(
-            "h-4 w-4 text-red-600 transition-transform shrink-0",
-            !open && "-rotate-90"
-          )}
-          aria-hidden="true"
-        />
-      </button>
-
-      {open && (
-      <div className="border-t border-red-500/20 bg-background/40">
-        <ul className="divide-y divide-red-500/10">
-          {items.map((item) => {
-            const colors = CAT_COLORS[item.categoryTitle]
-            return (
-              <li
-                key={`${item.categoryId}-${item.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 hover:bg-red-500/[0.03] transition-colors"
-              >
-                <Circle className="h-4 w-4 text-red-500 shrink-0" aria-hidden="true" />
-                <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-medium text-foreground">
-                    {item.name}
-                  </span>
-                  <span className="inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold bg-red-500/10 text-red-700 border-red-500/30">
-                    Required
-                  </span>
-                  {showCategory && colors && (
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium"
-                      style={{ backgroundColor: colors.bg, color: colors.text }}
-                    >
-                      <span
-                        className="h-1 w-1 rounded-full"
-                        style={{ backgroundColor: colors.text }}
-                      />
-                      {item.categoryTitle}
-                    </span>
-                  )}
-                </div>
-                <Button size="sm" variant="outline" className="h-7 gap-1.5 shrink-0">
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Upload
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
-      )}
-    </div>
-  )
-}
-
-// ─── Document Table ─────────────────────────────────────────────────────────
-
-function DocumentTable({
-  rows,
-  visibleColumns,
-  categories,
-  onMoveFile,
-  onToggleRequirement,
-  onOpenFindings,
-  draggedFile,
-  onDraggedFileChange,
-  dropTarget,
-}: {
-  rows: FlatFileRow[]
-  visibleColumns: Set<ColumnId>
-  categories: CategorySection[]
-  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
-  onToggleRequirement: (fileName: string, categoryId: string | null) => void
-  onOpenFindings: (row: FlatFileRow) => void
-  draggedFile: string | null
-  onDraggedFileChange: (fileName: string | null) => void
-  dropTarget: string | null
-}) {
-  const colCount = visibleColumns.size
-  return (
-    <div className="flex flex-col overflow-hidden">
-      <div className="relative overflow-y-auto overflow-x-hidden max-h-[600px]">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm border-b">
-            <tr>
-              {visibleColumns.has("name") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground">Name</th>
-              )}
-              {visibleColumns.has("docType") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Document Type</th>
-              )}
-              {visibleColumns.has("category") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Category</th>
-              )}
-              {visibleColumns.has("uploaded") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Uploaded</th>
-              )}
-              {visibleColumns.has("requirement") && (
-                <th className="h-11 px-4 text-left font-medium text-muted-foreground whitespace-nowrap">Requirement</th>
-              )}
-              {visibleColumns.has("actions") && (
-                <th className="h-11 px-3 text-center font-medium text-muted-foreground whitespace-nowrap">Actions</th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="[&_tr:last-child]:border-0">
-            {rows.map((row, i) => (
-              <DocumentRow
-                key={i}
-                row={row}
-                visibleColumns={visibleColumns}
-                categories={categories}
-                onMoveFile={onMoveFile}
-                onToggleRequirement={onToggleRequirement}
-                onOpenFindings={onOpenFindings}
-                isDragging={draggedFile === row.name}
-                onDraggedFileChange={onDraggedFileChange}
-                dropTarget={dropTarget}
-              />
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={colCount} className="p-12 text-center text-muted-foreground">
-                  No files match the current filter.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function DocumentRow({
-  row,
-  visibleColumns,
-  categories,
-  onMoveFile,
-  onToggleRequirement,
-  onOpenFindings,
-  isDragging,
-  onDraggedFileChange,
-  dropTarget,
-}: {
-  row: FlatFileRow
-  visibleColumns: Set<ColumnId>
-  categories: CategorySection[]
-  onMoveFile: (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => void
-  onToggleRequirement: (fileName: string, categoryId: string | null) => void
-  onOpenFindings: (row: FlatFileRow) => void
-  isDragging: boolean
-  onDraggedFileChange: (fileName: string | null) => void
-  dropTarget: string | null
-}) {
-  const isUncategorized = row.categoryTitle === null
-  const catColors = row.categoryTitle ? CAT_COLORS[row.categoryTitle] : null
-  const ext = row.name.split(".").pop()?.toLowerCase() ?? ""
-  const currentCategoryId = row.categoryId ?? "uncategorized"
-
-  // Resolve the category tag to show: preview target while dragging, or current
-  const previewCat = isDragging && dropTarget && dropTarget !== currentCategoryId
-    ? categories.find((c) => c.id === dropTarget)
-    : null
-  const showCatTitle = previewCat ? previewCat.title : row.categoryTitle
-  const showCatColors = previewCat
-    ? CAT_COLORS[previewCat.title] ?? null
-    : catColors
-  const showUncategorized = isDragging && dropTarget === "uncategorized" && currentCategoryId !== "uncategorized"
-  const isPreview = previewCat !== null || showUncategorized
-
-  const handleDragStart = (e: DragEvent<HTMLTableRowElement>) => {
-    e.dataTransfer.setData("text/x-filename", row.name)
-    e.dataTransfer.setData("text/x-category-id", currentCategoryId)
-    e.dataTransfer.effectAllowed = "move"
-    onDraggedFileChange(row.name)
-  }
-
-  const handleDragEnd = () => onDraggedFileChange(null)
-
-  return (
-    <tr
-      draggable
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={isReq ? "Click to make optional" : "Click to make required"}
       className={cn(
-        "border-b transition-colors group cursor-grab active:cursor-grabbing",
-        "hover:bg-muted/40",
-        isDragging && "opacity-50",
-        isUncategorized && !isDragging && "bg-amber-500/[0.03]",
-        row.isRequired && "border-l-2 border-l-red-500"
+        "inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors",
+        !disabled && "cursor-pointer",
+        isReq
+          ? "bg-red-500/10 text-red-700 border-red-500/30 hover:bg-red-500/20"
+          : "bg-blue-500/10 text-blue-700 border-blue-500/30 hover:bg-blue-500/20",
       )}
     >
-      {/* Name */}
-      {visibleColumns.has("name") && (
-        <td className="p-4 align-middle">
-          <div className="flex items-center gap-3 min-w-0">
-            <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" aria-hidden="true" />
-            <FileIcon name={row.name} />
-            <div className="min-w-0 flex-1">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <p className="font-mono text-xs truncate max-w-[320px] text-foreground">
-                    {row.name}
-                  </p>
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-md">
-                  <p className="font-mono text-xs break-all">{row.name}</p>
-                </TooltipContent>
-              </Tooltip>
-              <p className="text-[10px] text-muted-foreground mt-0.5">
-                {ext.toUpperCase()} &middot; {row.size}
-              </p>
-            </div>
-            {row.findings && row.findings.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onOpenFindings(row)}
-                className="shrink-0 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium cursor-pointer transition-colors bg-violet-500/10 text-violet-700 border-violet-500/30 hover:bg-violet-500/20"
-              >
-                <Sparkles className="h-3 w-3" />
-                Findings
-              </button>
-            )}
-          </div>
-        </td>
-      )}
+      {isReq ? "Required" : "Optional"}
+    </button>
+  )
+}
 
-      {/* Document Type */}
-      {visibleColumns.has("docType") && (
-        <td className="p-4 align-middle">
-          {row.docType ? (
-            <span className="text-sm">{row.docType}</span>
-          ) : (
-            <span className="text-muted-foreground text-xs italic">—</span>
-          )}
-        </td>
-      )}
+// ─── File row (drag source) ─────────────────────────────────────────────────
 
-      {/* Category */}
-      {visibleColumns.has("category") && (
-        <td className="p-4 align-middle">
-          {showUncategorized ? (
-            <span className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600",
-              isPreview && "ring-2 ring-primary/50 animate-pulse",
-            )}>
-              <FileQuestion className="h-3 w-3" />
-              Uncategorized
-            </span>
-          ) : showCatColors && showCatTitle ? (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
-                isPreview && "ring-2 ring-primary/50 scale-105",
-              )}
-              style={{ backgroundColor: showCatColors.bg, color: showCatColors.text }}
+function FileRow({
+  file,
+  fromCategoryId,
+  onDragStart,
+  onDragEnd,
+  onOpenFindings,
+  onOpenFile,
+}: {
+  file: FileItem
+  fromCategoryId: string
+  onDragStart: (fileName: string) => void
+  onDragEnd: () => void
+  onOpenFindings: (file: FileItem) => void
+  onOpenFile: (file: FileItem, fromCategoryId: string) => void
+}) {
+  const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
+    e.dataTransfer.setData("text/x-filename", file.name)
+    e.dataTransfer.setData("text/x-category-id", fromCategoryId)
+    e.dataTransfer.effectAllowed = "move"
+    onDragStart(file.name)
+  }
+
+  return (
+    <div
+      draggable
+      onDragStart={handleDragStart}
+      onDragEnd={onDragEnd}
+      className="group flex items-center gap-2 px-2 py-1.5 rounded hover:bg-muted/50 cursor-grab active:cursor-grabbing"
+    >
+      <GripVertical
+        className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity"
+        aria-hidden="true"
+      />
+      <FileIcon name={file.name} />
+      <div className="flex items-center gap-2 flex-1 min-w-0">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => onOpenFile(file, fromCategoryId)}
+              className="text-left truncate text-foreground hover:text-primary hover:underline cursor-pointer min-w-0 text-sm font-medium"
             >
-              <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: showCatColors.text }}
-              />
-              {showCatTitle}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-dashed border-amber-400 bg-amber-500/5 text-amber-600">
-              <FileQuestion className="h-3 w-3" />
-              Uncategorized
-            </span>
-          )}
-        </td>
-      )}
-
-      {/* Uploaded */}
-      {visibleColumns.has("uploaded") && (
-        <td className="p-4 align-middle text-muted-foreground text-sm whitespace-nowrap">{row.date}</td>
-      )}
-
-      {/* Requirement */}
-      {visibleColumns.has("requirement") && (
-        <td className="p-4 align-middle">
+              {file.name}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-md">
+            <p className="font-mono text-xs break-all">{file.name}</p>
+          </TooltipContent>
+        </Tooltip>
+        {file.findings && file.findings.length > 0 && (
           <button
             type="button"
-            onClick={() => onToggleRequirement(row.name, row.categoryId)}
-            className={cn(
-              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors",
-              row.isRequired
-                ? "bg-red-500/10 text-red-700 border-red-500/30 hover:bg-red-500/20"
-                : "bg-muted text-muted-foreground hover:bg-muted/80",
-            )}
+            onClick={(e) => {
+              e.stopPropagation()
+              onOpenFindings(file)
+            }}
+            className="shrink-0 inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium cursor-pointer transition-colors bg-green-500/10 text-green-700 border-green-500/30 hover:bg-green-500/20"
           >
-            {row.isRequired ? "Required" : "Optional"}
+            <Sparkles className="h-3 w-3" />
+            {file.findings.length} Evidence
           </button>
-        </td>
+        )}
+      </div>
+      <span className="text-xs text-muted-foreground shrink-0 hidden sm:inline">{file.size}</span>
+      <span className="text-xs text-muted-foreground shrink-0 hidden md:inline">{file.date}</span>
+      {file.badge === "review" ? (
+        <span
+          title="Needs review"
+          className="shrink-0 inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 border-amber-500/30"
+        >
+          <TriangleAlert className="h-3 w-3" />
+          Review
+        </span>
+      ) : (
+        <span
+          title="Auto-categorized"
+          className="shrink-0 inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium bg-violet-500/10 text-violet-700 border-violet-500/30"
+        >
+          <Sparkles className="h-3 w-3" />
+          Auto
+        </span>
+      )}
+    </div>
+  )
+}
+
+// ─── Category Accordion Card ────────────────────────────────────────────────
+
+function CategoryCard({
+  cat,
+  isOpen,
+  onOpenChange,
+  isDragging,
+  isDragExpanded,
+  dropTargetCat,
+  dropTargetReqId,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onReqDragOver,
+  onReqDrop,
+  onToggleRequirement,
+  onFileDragStart,
+  onFileDragEnd,
+  onOpenFindings,
+  onOpenFile,
+}: {
+  cat: CategorySection
+  isOpen: boolean
+  onOpenChange: (open: boolean) => void
+  isDragging: boolean
+  isDragExpanded: boolean
+  dropTargetCat: string | null
+  dropTargetReqId: string | null
+  onDragEnter: (catId: string, isAlreadyOpen: boolean) => void
+  onDragOver: (e: DragEvent<HTMLElement>, catId: string) => void
+  onDragLeave: (e: DragEvent<HTMLElement>, catId: string) => void
+  onDrop: (e: DragEvent<HTMLElement>, catId: string) => void
+  onReqDragOver: (e: DragEvent<HTMLElement>, catId: string, reqId: string) => void
+  onReqDrop: (e: DragEvent<HTMLElement>, catId: string, reqId: string) => void
+  onToggleRequirement: (fileName: string, categoryId: string | null) => void
+  onFileDragStart: (fileName: string) => void
+  onFileDragEnd: () => void
+  onOpenFindings: (file: FileItem) => void
+  onOpenFile: (file: FileItem, fromCategoryId: string) => void
+}) {
+  const requiredReqs = cat.requirements.filter((r) => r.type === "required")
+  const optionalReqs = cat.requirements.filter((r) => r.type === "optional")
+  const requiredUploaded = requiredReqs.filter((r) => r.status === "uploaded").length
+  const requiredTotal = requiredReqs.length
+  const optionalUploaded = optionalReqs.filter((r) => r.status === "uploaded").length
+  const optionalTotal = optionalReqs.length
+  const missingCount = requiredReqs.filter((r) => r.status === "missing").length
+
+  const allRequiredMet = requiredTotal === 0 || requiredUploaded === requiredTotal
+  const isComplete = allRequiredMet && (optionalTotal === 0 || optionalUploaded === optionalTotal)
+
+  // Compute percentage dynamically from requirement status
+  const totalReqs = requiredTotal + optionalTotal
+  const uploadedReqs = requiredUploaded + optionalUploaded
+  const computedPct = totalReqs === 0 ? 100 : Math.round((uploadedReqs / totalReqs) * 100)
+
+  // Stroke color: green if 100% complete, yellow if all required met but optional missing, red if any required missing
+  const strokeColor =
+    computedPct === 100
+      ? "stroke-green-600"
+      : allRequiredMet
+        ? "stroke-yellow-600"
+        : "stroke-red-600"
+
+  const isDropOnCat = dropTargetCat === cat.id
+  const effectivelyOpen = isOpen || isDragExpanded
+
+  return (
+    <div
+      onDragEnter={() => onDragEnter(cat.id, effectivelyOpen)}
+      onDragOver={(e) => onDragOver(e, cat.id)}
+      onDragLeave={(e) => onDragLeave(e, cat.id)}
+      onDrop={(e) => onDrop(e, cat.id)}
+      className={cn(
+        "rounded-lg border bg-card transition-all",
+        isDragging && "border-dashed",
+        isDropOnCat && "ring-2 ring-primary bg-primary/5 scale-[1.005]",
+      )}
+    >
+      <Collapsible open={effectivelyOpen} onOpenChange={onOpenChange}>
+        <button
+          type="button"
+          onClick={() => onOpenChange(!isOpen)}
+          className="w-full flex items-center gap-3 p-4 text-left hover:bg-accent/40 rounded-lg transition-colors cursor-pointer"
+        >
+          {/* Circular progress */}
+          <div className="relative flex items-center justify-center shrink-0">
+            <CircularProgress pct={computedPct} size={40} colorClass={strokeColor} />
+            <span className="absolute text-[10px] font-bold tabular-nums">{computedPct}%</span>
+          </div>
+
+          {/* Middle */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-foreground truncate">{cat.title}</span>
+              <div className="ml-auto shrink-0">
+                {missingCount > 0 ? (
+                  <Badge variant="destructive" className="text-[10px]">
+                    {missingCount} missing
+                  </Badge>
+                ) : isComplete ? (
+                  <Badge className="text-[10px] gap-1 bg-green-600 hover:bg-green-600 text-white border-transparent">
+                    <CircleCheck className="h-3 w-3" />
+                    Complete
+                  </Badge>
+                ) : null}
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {requiredUploaded}/{requiredTotal} required
+              {optionalTotal > 0 && (
+                <span className="ml-2">· {optionalUploaded}/{optionalTotal} optional</span>
+              )}
+            </p>
+          </div>
+
+          {/* Chevron */}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+              effectivelyOpen && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+
+        <CollapsibleContent>
+          <div className="px-4 pb-4 space-y-1">
+            {cat.requirements.map((req) => {
+              const isReqDrop = dropTargetCat === cat.id && dropTargetReqId === req.id
+              const fileCount = req.files?.length ?? 0
+              const firstFileName = req.files?.[0]?.name
+              const StatusIcon =
+                req.status === "uploaded" ? Check : Circle
+              const statusColor =
+                req.status === "uploaded"
+                  ? "text-green-600"
+                  : req.status === "missing"
+                    ? "text-red-500"
+                    : "text-muted-foreground"
+
+              return (
+                <div
+                  key={req.id}
+                  onDragOver={(e) => onReqDragOver(e, cat.id, req.id)}
+                  onDrop={(e) => onReqDrop(e, cat.id, req.id)}
+                  className={cn(
+                    "rounded-md transition-all",
+                    isReqDrop && "ring-2 ring-primary/60 bg-primary/5",
+                  )}
+                >
+                  <div className="flex items-center gap-2 py-2 px-3">
+                    <StatusIcon className={cn("h-4 w-4 shrink-0", statusColor)} aria-hidden="true" />
+                    <span
+                      className={cn(
+                        "text-sm flex-1 min-w-0 truncate",
+                        req.status === "uploaded" && "text-foreground",
+                        req.status === "missing" && "text-red-600 font-semibold",
+                        req.status === "empty" && "text-muted-foreground",
+                      )}
+                    >
+                      {req.name}
+                    </span>
+                    {req.type !== "other" && (
+                      <ReqTypeToggle
+                        type={req.type}
+                        onClick={
+                          firstFileName
+                            ? () => onToggleRequirement(firstFileName, cat.id)
+                            : undefined
+                        }
+                        disabled={!firstFileName}
+                      />
+                    )}
+                    {fileCount > 0 && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        {fileCount} file{fileCount === 1 ? "" : "s"}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {/* Files nested below */}
+                  {req.files && req.files.length > 0 && (
+                    <div className="ml-6 pb-1 space-y-0.5">
+                      {req.files.map((file, idx) => (
+                        <FileRow
+                          key={`${file.name}-${idx}`}
+                          file={file}
+                          fromCategoryId={cat.id}
+                          onDragStart={onFileDragStart}
+                          onDragEnd={onFileDragEnd}
+                          onOpenFindings={onOpenFindings}
+                          onOpenFile={onOpenFile}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  )
+}
+
+// ─── Uncategorized Card ─────────────────────────────────────────────────────
+
+function UncategorizedCard({
+  files,
+  isOpen,
+  onOpenChange,
+  onFileDragStart,
+  onFileDragEnd,
+  onOpenFindings,
+  onOpenFile,
+  onDragOver,
+  onDrop,
+  isDropTarget,
+  isDragging,
+}: {
+  files: FileItem[]
+  isOpen: boolean
+  onOpenChange: (open: boolean) => void
+  onFileDragStart: (fileName: string) => void
+  onFileDragEnd: () => void
+  onOpenFindings: (file: FileItem) => void
+  onOpenFile: (file: FileItem, fromCategoryId: string) => void
+  onDragOver: (e: DragEvent<HTMLElement>) => void
+  onDrop: (e: DragEvent<HTMLElement>) => void
+  isDropTarget: boolean
+  isDragging: boolean
+}) {
+  return (
+    <div
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      className={cn(
+        "rounded-lg border-2 border-dashed bg-card/40 transition-all",
+        isDragging && "border-primary/30",
+        isDropTarget && "ring-2 ring-amber-500 bg-amber-500/5",
+      )}
+    >
+      <Collapsible open={isOpen} onOpenChange={onOpenChange}>
+        <button
+          type="button"
+          onClick={() => onOpenChange(!isOpen)}
+          className="w-full flex items-center gap-3 p-4 text-left hover:bg-accent/40 rounded-lg transition-colors cursor-pointer"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 shrink-0">
+            <FileQuestion className="h-5 w-5 text-amber-600" aria-hidden="true" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-foreground">Uncategorized</span>
+              <Badge
+                variant="secondary"
+                className="ml-auto text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30"
+              >
+                {files.length} file{files.length === 1 ? "" : "s"}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Drag files to a requirement above to categorize them
+            </p>
+          </div>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+              isOpen && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+
+        <CollapsibleContent>
+          <div className="px-4 pb-4 space-y-0.5">
+            {files.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                No uncategorized files.
+              </p>
+            ) : (
+              files.map((file, idx) => (
+                <FileRow
+                  key={`${file.name}-${idx}`}
+                  file={file}
+                  fromCategoryId="uncategorized"
+                  onDragStart={onFileDragStart}
+                  onDragEnd={onFileDragEnd}
+                  onOpenFindings={onOpenFindings}
+                  onOpenFile={onOpenFile}
+                />
+              ))
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  )
+}
+
+// ─── File Detail Modal ──────────────────────────────────────────────────────
+
+function FileDetailContents({
+  file,
+  fromCategoryId,
+  onManualExtract,
+  onDelete,
+  onClose,
+  onOpenFindings,
+}: {
+  file: FileItem
+  fromCategoryId: string
+  onManualExtract: () => void
+  onDelete: () => void
+  onClose: () => void
+  onOpenFindings: () => void
+}) {
+  const ext = file.name.split(".").pop()?.toUpperCase() ?? "FILE"
+  const findingsCount = file.findings?.length ?? 0
+  const folder = fromCategoryId === "uncategorized" ? "Uncategorized" : `/${fromCategoryId}`
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="text-base font-semibold truncate pr-8">
+          {file.name}
+        </DialogTitle>
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <span className="inline-flex items-center rounded-full border bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">
+            {ext}
+          </span>
+          <span className="inline-flex items-center rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold">
+            v1
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border bg-amber-500/10 text-amber-700 border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold">
+            <Eye className="h-3 w-3" aria-hidden="true" />
+            View only
+          </span>
+        </div>
+      </DialogHeader>
+
+      {/* Metadata grid */}
+      <div className="rounded-lg border bg-muted/40 p-4 grid grid-cols-2 gap-4 text-sm">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Size</p>
+          <p className="mt-1 font-medium">{file.size}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Uploaded</p>
+          <p className="mt-1 font-medium">{file.date}</p>
+        </div>
+        <div className="col-span-2">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Folder</p>
+          <p className="mt-1 font-mono text-xs">{folder}</p>
+        </div>
+      </div>
+
+      {/* Tags row */}
+      <div className="flex items-center justify-between border-b pb-3">
+        <p className="text-sm">
+          Tags <span className="ml-2 text-muted-foreground">No tags</span>
+        </p>
+        <button
+          type="button"
+          className="text-sm text-primary hover:underline cursor-pointer"
+        >
+          Edit
+        </button>
+      </div>
+
+      {/* Status row */}
+      <div className="flex items-center justify-between border-b pb-3">
+        <p className="text-sm flex items-center gap-2">
+          Status
+          <span className="inline-flex items-center gap-1.5 text-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+            Current
+          </span>
+        </p>
+        <button
+          type="button"
+          className="text-sm text-primary hover:underline cursor-pointer"
+        >
+          Edit
+        </button>
+      </div>
+
+      {/* Findings shortcut */}
+      {findingsCount > 0 && (
+        <button
+          type="button"
+          onClick={onOpenFindings}
+          className="flex items-center justify-between rounded-lg border bg-green-500/5 border-green-500/30 px-3 py-2 cursor-pointer hover:bg-green-500/10 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2 text-sm font-medium text-green-700">
+            <Sparkles className="h-4 w-4" />
+            {findingsCount} {findingsCount === 1 ? "piece of" : "pieces of"} evidence
+          </span>
+          <ChevronRight className="h-4 w-4 text-green-700" />
+        </button>
       )}
 
-      {/* Actions */}
-      {visibleColumns.has("actions") && (
-        <td className="p-4 align-middle text-center w-[72px]">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem>
-                <Eye className="mr-2 h-4 w-4" />
-                View file
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Download className="mr-2 h-4 w-4" />
-                Download
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <Tags className="mr-2 h-4 w-4" />
-                  Change category
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-52">
-                  {categories.map((cat) => (
-                    <DropdownMenuItem
-                      key={cat.id}
-                      disabled={currentCategoryId === cat.id}
-                      onSelect={() => onMoveFile(row.name, currentCategoryId, cat.id)}
-                    >
-                      <span
-                        className="mr-2 h-2 w-2 rounded-full shrink-0 inline-block"
-                        style={{ backgroundColor: CAT_COLORS[cat.title]?.text ?? "#888" }}
-                      />
-                      {cat.title}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={currentCategoryId === "uncategorized"}
-                    onSelect={() => onMoveFile(row.name, currentCategoryId, "uncategorized")}
-                  >
-                    <FileQuestion className="mr-2 h-4 w-4 text-amber-500" />
-                    Uncategorized
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive focus:text-destructive">
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </td>
-      )}
-    </tr>
+      {/* Preview placeholder */}
+      <div className="rounded-lg border bg-muted/30 flex flex-col items-center justify-center py-12 px-4 text-center">
+        <FileText className="h-10 w-10 text-muted-foreground/40" aria-hidden="true" />
+        <p className="mt-2 text-sm text-destructive">Failed to load preview</p>
+        <Button variant="outline" size="sm" className="mt-3 gap-1.5">
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          Open in new tab
+        </Button>
+      </div>
+
+      {/* Footer actions */}
+      <div className="flex items-center justify-between gap-2 pt-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            Version History
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Share Link
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+            Manage Permissions
+          </Button>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={onManualExtract}
+          >
+            <Wand className="h-3.5 w-3.5" aria-hidden="true" />
+            Manual Extract
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/5"
+            onClick={onDelete}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -1319,41 +1165,40 @@ export function DataRoomPage() {
   const [activeNav, setActiveNav] = useState<"companies" | "assessments">(
     "companies"
   )
-  const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
-  const [visibleColumns, setVisibleColumns] = useState<Set<ColumnId>>(
-    () => new Set(DEFAULT_VISIBLE_COLUMNS)
-  )
+  const [activeFilter, setActiveFilter] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState("")
 
   // ── File data lifted into state so moves re-render the UI ───────────────
   const [categories, setCategories] = useState<CategorySection[]>(CATEGORIES)
   const [uncategorizedFiles, setUncategorizedFiles] =
     useState<FileItem[]>(UNCATEGORIZED_FILES)
 
-  // ── Drag-and-drop state (shared between sidebar + table) ────────────────
+  // ── Accordion open state ────────────────────────────────────────────────
+  const [openCategoryIds, setOpenCategoryIds] = useState<Set<string>>(new Set())
+  const [uncatOpen, setUncatOpen] = useState(false)
+
+  // ── Drag-and-drop state ─────────────────────────────────────────────────
   const [draggedFile, setDraggedFile] = useState<string | null>(null)
-  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [dropTargetCat, setDropTargetCat] = useState<string | null>(null)
+  const [dropTargetReqId, setDropTargetReqId] = useState<string | null>(null)
+  const [dragExpandedCatId, setDragExpandedCatId] = useState<string | null>(null)
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // ── Findings modal state ────────────────────────────────────────────────
-  const [findingsRow, setFindingsRow] = useState<FlatFileRow | null>(null)
-  const [allFindingsOpen, setAllFindingsOpen] = useState(false)
+  const [findingsFile, setFindingsFile] = useState<FileItem | null>(null)
 
-  const toggleColumn = (id: ColumnId) => {
-    setVisibleColumns((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
+  // ── File detail modal state ─────────────────────────────────────────────
+  const [openFile, setOpenFile] = useState<{ file: FileItem; fromCategoryId: string } | null>(null)
+  const handleOpenFile = useCallback((file: FileItem, fromCategoryId: string) => {
+    setOpenFile({ file, fromCategoryId })
+  }, [])
 
-  // Derived data (recomputes when categories / uncategorizedFiles change)
+  const isDragging = draggedFile !== null
+
+  // ── Derived data ────────────────────────────────────────────────────────
   const allFiles = useMemo(
     () => flattenFiles(categories, uncategorizedFiles),
     [categories, uncategorizedFiles],
-  )
-  const missingRequired = useMemo(
-    () => deriveMissingRequired(categories),
-    [categories],
   )
   const totalFiles = allFiles.length
   const reviewCount = useMemo(
@@ -1369,22 +1214,129 @@ export function DataRoomPage() {
     () => allFiles.filter((f) => f.findings && f.findings.length > 0).length,
     [allFiles],
   )
+  const requiredTotal = useMemo(
+    () =>
+      categories.reduce(
+        (sum, cat) => sum + cat.requirements.filter((r) => r.type === "required").length,
+        0,
+      ),
+    [categories],
+  )
+  const requiredUploaded = useMemo(
+    () =>
+      categories.reduce(
+        (sum, cat) =>
+          sum +
+          cat.requirements.filter(
+            (r) => r.type === "required" && r.status === "uploaded",
+          ).length,
+        0,
+      ),
+    [categories],
+  )
+  const overallPct =
+    requiredTotal === 0 ? 100 : Math.round((requiredUploaded / requiredTotal) * 100)
 
-  const filteredFiles = useMemo(() => {
-    if (categoryFilter === null) return allFiles
-    if (categoryFilter === "uncategorized")
-      return allFiles.filter((f) => f.categoryId === null)
-    if (categoryFilter === "review")
-      return allFiles.filter((f) => f.badge === "review")
-    return allFiles.filter((f) => f.categoryId === categoryFilter)
-  }, [categoryFilter, allFiles])
+  // Filter visible categories based on activeFilter + search
+  const visibleCategories = useMemo(() => {
+    let cats = categories
+    if (activeFilter === "review") {
+      cats = categories.filter((cat) =>
+        cat.requirements.some((req) =>
+          req.files?.some((f) => f.badge === "review"),
+        ),
+      )
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase()
+      cats = cats.filter(
+        (cat) =>
+          cat.title.toLowerCase().includes(q) ||
+          cat.requirements.some(
+            (req) =>
+              req.name.toLowerCase().includes(q) ||
+              req.files?.some((f) => f.name.toLowerCase().includes(q)),
+          ),
+      )
+    }
+    return cats
+  }, [categories, activeFilter, searchQuery])
+
+  const showUncategorized = activeFilter !== "review"
+
+  // ── Drag-and-drop handlers ──────────────────────────────────────────────
+  const handleFileDragStart = useCallback((fileName: string) => {
+    setDraggedFile(fileName)
+  }, [])
+
+  const handleFileDragEnd = useCallback(() => {
+    setDraggedFile(null)
+    setDropTargetCat(null)
+    setDropTargetReqId(null)
+    setDragExpandedCatId(null)
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }, [])
+
+  const handleCatDragOver = useCallback(
+    (e: DragEvent<HTMLElement>, catId: string) => {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = "move"
+      setDropTargetCat(catId)
+      setDropTargetReqId(null)
+    },
+    [],
+  )
+
+  const handleCatDragEnter = useCallback(
+    (catId: string, isAlreadyOpen: boolean) => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current)
+        hoverTimerRef.current = null
+      }
+      if (isAlreadyOpen) return
+      hoverTimerRef.current = setTimeout(() => {
+        setDragExpandedCatId(catId)
+        hoverTimerRef.current = null
+      }, 300)
+    },
+    [],
+  )
+
+  const handleCatDragLeave = useCallback(
+    (e: DragEvent<HTMLElement>, catId: string) => {
+      const related = e.relatedTarget as Node | null
+      const container = e.currentTarget
+      if (related && container.contains(related)) return
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current)
+        hoverTimerRef.current = null
+      }
+      setDropTargetCat((prev) => (prev === catId ? null : prev))
+      setDropTargetReqId(null)
+      setDragExpandedCatId((prev) => (prev === catId ? null : prev))
+    },
+    [],
+  )
+
+  const handleReqDragOver = useCallback(
+    (e: DragEvent<HTMLElement>, catId: string, reqId: string) => {
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = "move"
+      setDropTargetCat(catId)
+      setDropTargetReqId(reqId)
+    },
+    [],
+  )
 
   // ── Move a file from one category (or "uncategorized") to another ───────
   const moveFile = useCallback(
     (fileName: string, fromCategoryId: string, toCategoryId: string, targetReqId?: string) => {
       if (fromCategoryId === toCategoryId && !targetReqId) return
 
-      // Extract the file from its source
       let movedFile: FileItem | null = null
       let fromCategoryTitle = "Uncategorized"
 
@@ -1408,9 +1360,8 @@ export function DataRoomPage() {
         setCategories((prev) =>
           prev.map((cat) => {
             if (cat.id !== fromCategoryId) return cat
-            return {
-              ...cat,
-              requirements: cat.requirements.map((req) => {
+            const nextRequirements = cat.requirements
+              .map((req) => {
                 if (!req.files?.some((f) => f.name === fileName)) return req
                 const nextFiles = req.files.filter((f) => f.name !== fileName)
                 const willBeEmpty = nextFiles.length === 0
@@ -1419,11 +1370,13 @@ export function DataRoomPage() {
                   files: nextFiles,
                   status:
                     willBeEmpty && req.type === "required"
-                      ? "missing"
+                      ? ("missing" as const)
                       : req.status,
                 }
-              }),
-            }
+              })
+              // Drop "other" buckets that became empty so they disappear from the UI
+              .filter((req) => !(req.type === "other" && (req.files?.length ?? 0) === 0))
+            return { ...cat, requirements: nextRequirements }
           }),
         )
       }
@@ -1431,7 +1384,6 @@ export function DataRoomPage() {
       if (!movedFile) return
       const fileToMove = movedFile
 
-      // Insert into destination
       let toCategoryTitle = "Uncategorized"
       if (toCategoryId === "uncategorized") {
         setUncategorizedFiles((prev) => [...prev, fileToMove])
@@ -1441,22 +1393,46 @@ export function DataRoomPage() {
         setCategories((prev) =>
           prev.map((cat) => {
             if (cat.id !== toCategoryId) return cat
-            const targetIdx = targetReqId
-              ? cat.requirements.findIndex((r) => r.id === targetReqId)
-              : 0
-            if (targetIdx < 0 || !cat.requirements[targetIdx]) return cat
-            return {
-              ...cat,
-              requirements: cat.requirements.map((req, idx) => {
-                if (idx !== targetIdx) return req
-                const nextFiles = [...(req.files ?? []), fileToMove]
-                return {
-                  ...req,
-                  files: nextFiles,
-                  status: req.status === "missing" ? "uploaded" : req.status,
-                }
-              }),
+            if (targetReqId) {
+              const targetIdx = cat.requirements.findIndex((r) => r.id === targetReqId)
+              if (targetIdx < 0) return cat
+              return {
+                ...cat,
+                requirements: cat.requirements.map((req, idx) => {
+                  if (idx !== targetIdx) return req
+                  const nextFiles = [...(req.files ?? []), fileToMove]
+                  return {
+                    ...req,
+                    files: nextFiles,
+                    status: req.status === "missing" ? "uploaded" : req.status,
+                  }
+                }),
+              }
             }
+            // No specific requirement targeted — route into the category's "Other" bucket.
+            const otherIdx = cat.requirements.findIndex((r) => r.type === "other")
+            if (otherIdx >= 0) {
+              return {
+                ...cat,
+                requirements: cat.requirements.map((req, idx) =>
+                  idx === otherIdx
+                    ? {
+                        ...req,
+                        files: [...(req.files ?? []), fileToMove],
+                        status: "uploaded" as const,
+                      }
+                    : req,
+                ),
+              }
+            }
+            const otherReq: RequirementItem = {
+              id: `${cat.id}-other`,
+              name: "Other",
+              type: "other",
+              status: "uploaded",
+              files: [fileToMove],
+            }
+            return { ...cat, requirements: [...cat.requirements, otherReq] }
           }),
         )
       }
@@ -1472,6 +1448,158 @@ export function DataRoomPage() {
       )
     },
     [categories, uncategorizedFiles],
+  )
+
+  const handleCatDrop = useCallback(
+    (e: DragEvent<HTMLElement>, catId: string) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const fileName = e.dataTransfer.getData("text/x-filename")
+      const fromId = e.dataTransfer.getData("text/x-category-id")
+      setDraggedFile(null)
+      setDropTargetCat(null)
+      setDropTargetReqId(null)
+      setDragExpandedCatId(null)
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current)
+        hoverTimerRef.current = null
+      }
+      if (!fileName || fromId === catId) return
+      moveFile(fileName, fromId, catId)
+    },
+    [moveFile],
+  )
+
+  const handleReqDrop = useCallback(
+    (e: DragEvent<HTMLElement>, catId: string, reqId: string) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const fileName = e.dataTransfer.getData("text/x-filename")
+      const fromId = e.dataTransfer.getData("text/x-category-id")
+      setDraggedFile(null)
+      setDropTargetCat(null)
+      setDropTargetReqId(null)
+      setDragExpandedCatId(null)
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current)
+        hoverTimerRef.current = null
+      }
+      if (!fileName) return
+      moveFile(fileName, fromId, catId, reqId)
+    },
+    [moveFile],
+  )
+
+  const handleUncatDragOver = useCallback((e: DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    setDropTargetCat("uncategorized")
+  }, [])
+
+  const handleUncatDrop = useCallback(
+    (e: DragEvent<HTMLElement>) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const fileName = e.dataTransfer.getData("text/x-filename")
+      const fromId = e.dataTransfer.getData("text/x-category-id")
+      setDraggedFile(null)
+      setDropTargetCat(null)
+      setDropTargetReqId(null)
+      if (!fileName || fromId === "uncategorized") return
+      moveFile(fileName, fromId, "uncategorized")
+    },
+    [moveFile],
+  )
+
+  // ── Delete a file (from a category requirement or from uncategorized) ───
+  const deleteFile = useCallback(
+    (fileName: string, fromCategoryId: string) => {
+      if (fromCategoryId === "uncategorized") {
+        setUncategorizedFiles((prev) => prev.filter((f) => f.name !== fileName))
+      } else {
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.id !== fromCategoryId) return cat
+            const nextRequirements = cat.requirements
+              .map((req) => {
+                if (!req.files?.some((f) => f.name === fileName)) return req
+                const nextFiles = req.files.filter((f) => f.name !== fileName)
+                const willBeEmpty = nextFiles.length === 0
+                return {
+                  ...req,
+                  files: nextFiles,
+                  status:
+                    willBeEmpty && req.type === "required"
+                      ? ("missing" as const)
+                      : req.status,
+                }
+              })
+              .filter((req) => !(req.type === "other" && (req.files?.length ?? 0) === 0))
+            return { ...cat, requirements: nextRequirements }
+          }),
+        )
+      }
+      setOpenFile(null)
+      toast.success(`Deleted "${fileName}"`)
+    },
+    [],
+  )
+
+  // ── Manual extract — re-run finding extraction on a single file ─────────
+  const manualExtract = useCallback(
+    (fileName: string, fromCategoryId: string) => {
+      const stamp = Date.now()
+      const newFindings: Finding[] = [
+        {
+          id: `mx-${stamp}-1`,
+          title: "Manual extraction completed",
+          excerpt: "Re-ran extraction. Found supplementary metadata and entity references.",
+          severity: "info",
+        },
+        {
+          id: `mx-${stamp}-2`,
+          title: "Verified document structure",
+          excerpt: "Headings, tables, and sections parsed successfully.",
+          severity: "info",
+        },
+      ]
+      const applyToFiles = (files: FileItem[]) =>
+        files.map((f) =>
+          f.name === fileName
+            ? { ...f, findings: [...(f.findings ?? []), ...newFindings] }
+            : f,
+        )
+      if (fromCategoryId === "uncategorized") {
+        setUncategorizedFiles((prev) => applyToFiles(prev))
+      } else {
+        setCategories((prev) =>
+          prev.map((cat) => {
+            if (cat.id !== fromCategoryId) return cat
+            return {
+              ...cat,
+              requirements: cat.requirements.map((req) => ({
+                ...req,
+                files: req.files ? applyToFiles(req.files) : req.files,
+              })),
+            }
+          }),
+        )
+      }
+      // Reflect the new findings in the currently-open file panel
+      setOpenFile((prev) =>
+        prev && prev.file.name === fileName
+          ? {
+              ...prev,
+              file: {
+                ...prev.file,
+                findings: [...(prev.file.findings ?? []), ...newFindings],
+              },
+            }
+          : prev,
+      )
+      toast.success(`Re-extracted findings for "${fileName}"`)
+    },
+    [],
   )
 
   // ── Toggle a file's requirement type between required and optional ──────
@@ -1496,6 +1624,15 @@ export function DataRoomPage() {
     },
     [],
   )
+
+  const toggleCategoryOpen = useCallback((catId: string, open: boolean) => {
+    setOpenCategoryIds((prev) => {
+      const next = new Set(prev)
+      if (open) next.add(catId)
+      else next.delete(catId)
+      return next
+    })
+  }, [])
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -1540,7 +1677,6 @@ export function DataRoomPage() {
 
             {/* Right */}
             <div className="flex items-center gap-2 ml-auto">
-              {/* Dark mode toggle */}
               <Button
                 variant="ghost"
                 size="icon"
@@ -1551,7 +1687,6 @@ export function DataRoomPage() {
                 {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
 
-              {/* Notification bell */}
               <Button
                 variant="ghost"
                 size="icon"
@@ -1566,7 +1701,6 @@ export function DataRoomPage() {
 
               <Separator orientation="vertical" className="h-6" />
 
-              {/* User dropdown */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-muted transition-colors">
@@ -1681,229 +1815,220 @@ export function DataRoomPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-                Findings
-              </Button>
-
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <FolderPlus className="h-4 w-4" aria-hidden="true" />
-                New Folder
-              </Button>
-
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4.433 22l-2.887-5 7.72-13.367L12.147 9z" fill="#4285F4" />
-                  <path d="M19.567 22H4.433l2.887-5h14.134z" fill="#34A853" />
-                  <path d="M9.266 3.633L12.147 9 7.32 17H1.853z" fill="#FBBC05" />
-                  <path d="M22.147 17H7.32l4.827-8.367 2.887 5z" fill="#EA4335" />
-                  <path d="M12.147 9l2.887-5.367 7.113 13.367H14.88z" fill="#EA4335" />
-                </svg>
-                Google Drive
-                <ChevronDown className="h-3.5 w-3.5 ml-0.5" aria-hidden="true" />
-              </Button>
-
-              <Button size="sm" className="gap-1.5">
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                Upload Files
-              </Button>
-            </div>
+            <div className="flex items-center gap-2" />
           </div>
 
           {/* KPI Strip */}
           <div className="mt-5">
             <KpiStrip
-              categories={categories}
+              overallPct={overallPct}
               totalFiles={totalFiles}
               totalFindings={totalFindings}
               filesWithFindings={filesWithFindings}
               reviewCount={reviewCount}
               uncatCount={uncatCount}
-              activeFilter={categoryFilter}
-              onFilter={setCategoryFilter}
-              onOpenAllFindings={() => setAllFindingsOpen(true)}
+              activeFilter={activeFilter}
+              onFilter={setActiveFilter}
+              onNavigateToFindings={() => {
+                if (typeof window !== "undefined") window.location.href = "/findings"
+              }}
             />
           </div>
 
           {/* Search + Filter bar */}
-          <div className="mt-4 flex items-center gap-2">
-            <div className="relative flex-1 max-w-xs">
+          <div className="mt-5 flex items-center gap-2 flex-wrap">
+            <div className="relative flex-1 min-w-[220px]">
               <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
+                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
                 type="search"
-                placeholder="Search files..."
-                className="pl-9 h-8 text-sm"
-                aria-label="Search files"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search documents..."
+                className="pl-9 h-9 text-sm"
+                aria-label="Search documents"
               />
             </div>
-            <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5 shrink-0 h-9">
               <Filter className="h-4 w-4" aria-hidden="true" />
               Filters
               <Badge variant="secondary" className="ml-0.5 text-[10px]">1</Badge>
             </Button>
-
-            {/* Column visibility picker */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
-                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                  Columns
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
-                {COLUMN_DEFS.map((col) => (
-                  <DropdownMenuItem
-                    key={col.id}
-                    disabled={col.locked}
-                    onSelect={(e) => {
-                      e.preventDefault()
-                      if (!col.locked) toggleColumn(col.id)
-                    }}
-                    className="justify-between"
-                  >
-                    {col.label}
-                    {visibleColumns.has(col.id) && (
-                      <Check className="h-4 w-4 text-primary" />
-                    )}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button variant="outline" size="sm" className="gap-1.5 shrink-0 h-9">
+              <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              New Folder
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5 shrink-0 h-9">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4.433 22l-2.887-5 7.72-13.367L12.147 9z" fill="#4285F4" />
+                <path d="M19.567 22H4.433l2.887-5h14.134z" fill="#34A853" />
+                <path d="M9.266 3.633L12.147 9 7.32 17H1.853z" fill="#FBBC05" />
+                <path d="M22.147 17H7.32l4.827-8.367 2.887 5z" fill="#EA4335" />
+                <path d="M12.147 9l2.887-5.367 7.113 13.367H14.88z" fill="#EA4335" />
+              </svg>
+              Google Drive
+              <ChevronDown className="h-3.5 w-3.5 ml-0.5" aria-hidden="true" />
+            </Button>
+            <Button size="sm" className="gap-1.5 shrink-0 h-9">
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Upload Files
+            </Button>
           </div>
 
-          {/* Sidebar + Table */}
-          <div className="mt-4 flex gap-0 rounded-xl border bg-card/30 overflow-hidden">
-            <CategorySidebar
-              activeFilter={categoryFilter}
-              onSelect={setCategoryFilter}
-              categories={categories}
-              totalFiles={totalFiles}
-              reviewCount={reviewCount}
-              uncatCount={uncatCount}
-              onMoveFile={moveFile}
-              isDragging={draggedFile !== null}
-              dropTarget={dropTarget}
-              onDropTargetChange={setDropTarget}
-            />
-            <div className="flex-1 min-w-0 p-4">
-              {categoryFilter !== "uncategorized" && (
-                <MissingRequirementsPanel
-                  items={
-                    categoryFilter === null
-                      ? missingRequired
-                      : missingRequired.filter((r) => r.categoryId === categoryFilter)
-                  }
-                  showCategory={categoryFilter === null}
-                />
-              )}
-              <DocumentTable
-                rows={filteredFiles}
-                visibleColumns={visibleColumns}
-                categories={categories}
-                onMoveFile={moveFile}
-                onToggleRequirement={toggleRequirement}
-                onOpenFindings={setFindingsRow}
-                draggedFile={draggedFile}
-                onDraggedFileChange={setDraggedFile}
-                dropTarget={dropTarget}
+          {/* Document Requirements progress header */}
+          <div className="mt-6">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <h3 className="text-base font-semibold text-foreground">
+                  Document Requirements
+                </h3>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  {requiredUploaded} of {requiredTotal} required documents uploaded
+                </p>
+              </div>
+              <div className="text-3xl font-bold tabular-nums text-red-600">
+                {overallPct}%
+              </div>
+            </div>
+            <div className="mt-3 h-1.5 w-full rounded-full bg-red-500/15 overflow-hidden">
+              <div
+                className="h-full bg-red-600 rounded-full transition-all"
+                style={{ width: `${overallPct}%` }}
               />
             </div>
+          </div>
+
+          {/* Category accordion cards */}
+          <div className="mt-5 space-y-3">
+            {visibleCategories.map((cat) => (
+              <CategoryCard
+                key={cat.id}
+                cat={cat}
+                isOpen={openCategoryIds.has(cat.id)}
+                onOpenChange={(open) => toggleCategoryOpen(cat.id, open)}
+                isDragging={isDragging}
+                isDragExpanded={dragExpandedCatId === cat.id}
+                dropTargetCat={dropTargetCat}
+                dropTargetReqId={dropTargetReqId}
+                onDragEnter={handleCatDragEnter}
+                onDragOver={handleCatDragOver}
+                onDragLeave={handleCatDragLeave}
+                onDrop={handleCatDrop}
+                onReqDragOver={handleReqDragOver}
+                onReqDrop={handleReqDrop}
+                onToggleRequirement={toggleRequirement}
+                onFileDragStart={handleFileDragStart}
+                onFileDragEnd={handleFileDragEnd}
+                onOpenFindings={setFindingsFile}
+                onOpenFile={handleOpenFile}
+              />
+            ))}
+
+            {visibleCategories.length === 0 && (
+              <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
+                No categories match the current filter.
+              </div>
+            )}
+
+            {showUncategorized && (
+              <UncategorizedCard
+                files={uncategorizedFiles}
+                isOpen={uncatOpen}
+                onOpenChange={setUncatOpen}
+                onFileDragStart={handleFileDragStart}
+                onFileDragEnd={handleFileDragEnd}
+                onOpenFindings={setFindingsFile}
+                onOpenFile={handleOpenFile}
+                onDragOver={handleUncatDragOver}
+                onDrop={handleUncatDrop}
+                isDropTarget={dropTargetCat === "uncategorized"}
+                isDragging={isDragging}
+              />
+            )}
           </div>
         </div>
       </div>
 
-      {/* Findings Modal */}
-      <Dialog open={findingsRow !== null} onOpenChange={(open) => !open && setFindingsRow(null)}>
+      {/* Per-file Findings Modal */}
+      <Dialog
+        open={findingsFile !== null}
+        onOpenChange={(open) => !open && setFindingsFile(null)}
+      >
         <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-violet-600" />
               Findings
             </DialogTitle>
-            {findingsRow && (
+            {findingsFile && (
               <p className="text-xs text-muted-foreground font-mono truncate">
-                {findingsRow.name}
+                {findingsFile.name}
               </p>
             )}
           </DialogHeader>
-          {findingsRow?.findings && findingsRow.findings.length > 0 ? (
+          {findingsFile?.findings && findingsFile.findings.length > 0 ? (
             <ul className="space-y-3 mt-2">
-              {findingsRow.findings.map((f) => {
+              {findingsFile.findings.map((f) => {
                 const sev = {
                   info: { bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-700", label: "Info" },
                   warning: { bg: "bg-amber-500/10", border: "border-amber-500/30", text: "text-amber-700", label: "Warning" },
                   critical: { bg: "bg-red-500/10", border: "border-red-500/30", text: "text-red-700", label: "Critical" },
                 }[f.severity]
                 return (
-                  <li key={f.id} className="rounded-lg border p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-foreground">{f.title}</p>
-                      <span className={cn(
-                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0",
-                        sev.bg, sev.border, sev.text,
-                      )}>
-                        {sev.label}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">{f.excerpt}</p>
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== "undefined") window.location.href = `/findings/${f.id}`
+                      }}
+                      className="group block w-full text-left rounded-lg border p-3 space-y-1.5 cursor-pointer transition-colors hover:border-primary/40 hover:bg-accent/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                          {f.title}
+                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                        </p>
+                        <span className={cn(
+                          "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0",
+                          sev.bg, sev.border, sev.text,
+                        )}>
+                          {sev.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">{f.excerpt}</p>
+                    </button>
                   </li>
                 )
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground py-4 text-center">No findings for this file.</p>
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              No findings for this file.
+            </p>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* All Findings Modal */}
-      <Dialog open={allFindingsOpen} onOpenChange={setAllFindingsOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-violet-600" />
-              All Findings
-            </DialogTitle>
-            <p className="text-xs text-muted-foreground">
-              {totalFindings} findings across {filesWithFindings} files
-            </p>
-          </DialogHeader>
-          <div className="mt-2 space-y-4">
-            {allFiles
-              .filter((f) => f.findings && f.findings.length > 0)
-              .map((file) => (
-                <div key={file.name} className="space-y-2">
-                  <p className="text-xs font-mono text-muted-foreground truncate">{file.name}</p>
-                  <ul className="space-y-2">
-                    {file.findings!.map((f) => {
-                      const sev = {
-                        info: { bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-700", label: "Info" },
-                        warning: { bg: "bg-amber-500/10", border: "border-amber-500/30", text: "text-amber-700", label: "Warning" },
-                        critical: { bg: "bg-red-500/10", border: "border-red-500/30", text: "text-red-700", label: "Critical" },
-                      }[f.severity]
-                      return (
-                        <li key={f.id} className="rounded-lg border p-3 space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-foreground">{f.title}</p>
-                            <span className={cn(
-                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0",
-                              sev.bg, sev.border, sev.text,
-                            )}>
-                              {sev.label}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground leading-relaxed">{f.excerpt}</p>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              ))}
-          </div>
+      {/* File Detail Modal */}
+      <Dialog
+        open={openFile !== null}
+        onOpenChange={(open) => !open && setOpenFile(null)}
+      >
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+          {openFile && (
+            <FileDetailContents
+              file={openFile.file}
+              fromCategoryId={openFile.fromCategoryId}
+              onManualExtract={() => manualExtract(openFile.file.name, openFile.fromCategoryId)}
+              onDelete={() => deleteFile(openFile.file.name, openFile.fromCategoryId)}
+              onClose={() => setOpenFile(null)}
+              onOpenFindings={() => {
+                setFindingsFile(openFile.file)
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </TooltipProvider>
