@@ -2,7 +2,30 @@
 
 Full-stack monorepo: **Astro** landing page, **TanStack Start** (SSR-first) web app, **FastAPI** backend, **PostgreSQL** database — orchestrated with Docker Compose and Turborepo.
 
-## Quick Start
+## Preview the design (frontend only)
+
+If you just want to see and click through the current UI design (no backend, no database), you only need Node + pnpm:
+
+```bash
+# 1. Clone the repo (after you've been added as a collaborator on GitHub)
+git clone git@github.com:nefta2/Dragonfly-UI-UX.git
+cd Dragonfly-UI-UX
+
+# 2. Install pnpm if you don't have it
+npm install -g pnpm
+
+# 3. Install dependencies
+pnpm install
+
+# 4. Start the design preview
+pnpm --filter app dev
+```
+
+Open <http://localhost:3000> — the Data Room redesign is at <http://localhost:3000/data-room>.
+
+The frontend uses mock data, so no Clerk keys, backend, or database are required to view and interact with the design.
+
+## Quick Start (full stack)
 
 ```bash
 cp .env.example .env        # fill in Clerk keys, DB creds
